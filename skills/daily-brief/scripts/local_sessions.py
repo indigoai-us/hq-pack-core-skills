@@ -617,7 +617,7 @@ RECENT_SCAN_CAP = 1024 * 1024  # bytes read from the start of a long transcript 
 CODEX_INDEX_CAP = 16 * 1024 * 1024  # bytes of Codex session_index.jsonl read for thread names
 INVENTORY_CWD_HEAD = 64 * 1024
 INVENTORY_BUDGET_S = 30.0
-HARNESS_CLAUDE, HARNESS_CODEX, HARNESS_CURSOR = 'claude_code', 'codex', 'cursor'
+HARNESS_CLAUDE, HARNESS_CODEX, HARNESS_CURSOR, HARNESS_ANTIGRAVITY = 'claude_code', 'codex', 'cursor', 'antigravity'
 
 
 def claude_project_roots(home=None, env=None):
@@ -646,6 +646,11 @@ def codex_home(home=None, env=None):
 def cursor_workspaces_dir(home=None):
     home = home or os.path.expanduser('~')
     return os.path.join(home, 'Library', 'Application Support', 'Cursor', 'User', 'workspaceStorage')
+
+
+def antigravity_brain_dir(home=None):
+    home = home or os.path.expanduser('~')
+    return os.path.join(home, '.gemini', 'antigravity', 'brain')
 
 
 def _cwd_from_head(path, n=INVENTORY_CWD_HEAD):
@@ -709,11 +714,11 @@ def _project_dir_ok(entry, home_real):
         return False
 
 
-def inventory(claude_roots=None, codex_root=None, cursor_root=None, budget_s=INVENTORY_BUDGET_S, clock=None,
+def inventory(claude_roots=None, codex_root=None, cursor_root=None, antigravity_root=None, budget_s=INVENTORY_BUDGET_S, clock=None,
               home=None):
     """Agent sessions on this machine, counted from file listings.
 
-    Returns {counts: {claude_code, codex, cursor}, projects:
+    Returns {counts: {claude_code, codex, cursor[, antigravity]}, projects:
     {cwd: {path, sessions, last_ts, by_harness, ids}}, unplaced, sessions: {id:
     harness}, days, recent: [{id, path, harness, cwd, ts}], notes}.
 
@@ -721,6 +726,7 @@ def inventory(claude_roots=None, codex_root=None, cursor_root=None, budget_s=INV
     project folder is read from the cwd of the newest transcripts in each dir.
     Codex: one rollout per session in sessions/YYYY/MM/DD. The newest rollouts
     are read for their cwd. Cursor: workspaces with chat state, counted only.
+    Antigravity: brain/<conversation-id>/.system_generated/logs/transcript.jsonl.
     Message text is never read here. Reads stop at the time budget; later
     sessions are still counted, without a project. A folder that cannot be read
     adds a plain note. A project folder that is a symlink to somewhere outside
@@ -728,11 +734,15 @@ def inventory(claude_roots=None, codex_root=None, cursor_root=None, budget_s=INV
     import time
     clock = clock or time.monotonic
     deadline = clock() + budget_s
+    explicit_roots = claude_roots is not None or codex_root is not None or cursor_root is not None
+    explicit_home = home is not None
     home = home or os.path.expanduser('~')
     home_real = os.path.realpath(home)
     claude_roots = claude_project_roots(home) if claude_roots is None else claude_roots
     codex_root = codex_home(home) if codex_root is None else codex_root
     cursor_root = cursor_workspaces_dir(home) if cursor_root is None else cursor_root
+    if antigravity_root is None and (explicit_home or not explicit_roots):
+        antigravity_root = antigravity_brain_dir(home)
     counts = {HARNESS_CLAUDE: 0, HARNESS_CODEX: 0, HARNESS_CURSOR: 0}
     projects, sessions, days, notes, files = {}, {}, set(), [], []
     unplaced = 0
@@ -805,6 +815,29 @@ def inventory(claude_roots=None, codex_root=None, cursor_root=None, budget_s=INV
                                              and os.path.isfile(os.path.join(e.path, 'state.vscdb')))
         except OSError:
             notes.append("Couldn't read Cursor history")
+
+    ag_sessions = []
+    if antigravity_root and os.path.isdir(antigravity_root):
+        try:
+            with os.scandir(antigravity_root) as it:
+                for e in sorted(it, key=lambda x: x.name):
+                    if not _project_dir_ok(e, home_real):
+                        continue
+                    tpath = os.path.join(e.path, '.system_generated', 'logs', 'transcript.jsonl')
+                    try:
+                        if os.path.isfile(tpath):
+                            ag_sessions.append((os.stat(tpath).st_mtime, e.name, tpath))
+                    except OSError:
+                        continue
+        except OSError:
+            notes.append("Couldn't read Antigravity history")
+    if ag_sessions:
+        ag_sessions.sort(reverse=True)
+        for mt, conv_id, tpath in ag_sessions:
+            sessions[conv_id] = HARNESS_ANTIGRAVITY
+            days.add(_iso_ts(mt)[:10])
+            unplaced += 1
+        counts[HARNESS_ANTIGRAVITY] = len(ag_sessions)
 
     if timed_out:
         notes.append('Some older sessions were counted without their project')
