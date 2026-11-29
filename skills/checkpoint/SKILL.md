@@ -2,6 +2,9 @@
 name: checkpoint
 description: Save a lightweight session checkpoint.
 allowed-tools: Write, Bash, Read, Bash(bash core/scripts/checkpoint-recent-auto.sh:*), Bash(bash core/scripts/checkpoint-knowledge-repos.sh:*)
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # /checkpoint - Save Progress

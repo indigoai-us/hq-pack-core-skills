@@ -2,6 +2,9 @@
 name: import-context
 description: "Bootstrap HQ from prior Claude Code, Codex, Grok, and claude.ai history and on-disk artifacts, with guided import."
 allowed-tools: Read, Write, Edit, Bash, Glob, Grep, AskUserQuestion, Task
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # /import-context — Adopt Prior AI Footprint into HQ

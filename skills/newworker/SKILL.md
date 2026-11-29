@@ -2,6 +2,9 @@
 name: newworker
 description: Scaffold a new HQ worker with skills, tools, and knowledge.
 allowed-tools: Read, Write, Edit, AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # New Worker Builder

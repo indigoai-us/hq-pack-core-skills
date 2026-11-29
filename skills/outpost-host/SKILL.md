@@ -2,6 +2,10 @@
 name: outpost-host
 description: "Host an app on this HQ Outpost/EC2 VM behind nginx and return its public URL. Refuses to run elsewhere. For artifacts use /deploy."
 allowed-tools: Bash, Read, Glob, Grep, Bash(bash "$CLAUDE_PLUGIN_ROOT/skills/outpost-host/host-app.sh:*), Bash(bash "$CLAUDE_PROJECT_DIR/.claude/skills/outpost-host/host-app.sh:*), AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity on an AWS EC2 Outpost host."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "aws-ec2"
 ---
 
 # /outpost-host — serve an app from the Outpost VM

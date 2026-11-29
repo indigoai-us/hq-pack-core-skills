@@ -2,6 +2,9 @@
 name: publish-docs
 description: "Sync the company's published docs site to match what shipped. For in-repo docs use /document-release."
 allowed-tools: Read, Grep, Glob, Bash(git:*), Bash(yq:*), Bash(grep:*), Bash(ls:*), Bash(test:*), Skill, AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # Publish Docs

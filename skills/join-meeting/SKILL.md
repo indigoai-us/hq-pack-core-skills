@@ -2,6 +2,10 @@
 name: join-meeting
 description: Ride a live meeting transcript in this session. Pick a live meeting or invite the bot with a join link, stay bound until it ends, then save the transcript.
 allowed-tools: Bash(bash core/scripts/meeting-tail.sh:*), Bash(bash core/scripts/hq-session.sh:*), Bash(hq meetings live:*), Bash(hq meetings transcript:*), Read, Write(workspace/executive/meetings/**), AskUserQuestion, Monitor
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # /join-meeting: ride a live meeting from this session

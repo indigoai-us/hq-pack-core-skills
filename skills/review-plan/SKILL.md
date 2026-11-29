@@ -2,6 +2,9 @@
 name: review-plan
 description: Stress-test a plan or PRD in expansion, hold, or reduction mode.
 allowed-tools: Read, Grep, Glob, Bash(git:*), Bash(qmd:*), AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # Structured Plan Review

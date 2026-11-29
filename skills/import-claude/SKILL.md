@@ -3,6 +3,10 @@ name: import-claude
 description: "Deprecated alias for /import-context — bootstrap HQ from your prior AI footprint (Claude Code, Codex, Grok, claude.ai history plus on-disk artifacts)."
 disable-model-invocation: true
 allowed-tools: Skill
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. On Grok Build 1.0.77+, /import-claude collides with the built-in slash command."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_collisions: "grok:import-claude"
 ---
 
 # /import-claude — Deprecated Alias

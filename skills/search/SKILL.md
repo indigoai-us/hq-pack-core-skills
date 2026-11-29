@@ -2,6 +2,9 @@
 name: search
 description: Search HQ content and indexed repos with qmd, falling back to grep.
 allowed-tools: Read, Grep, Bash(qmd:*), Bash(grep:*), Bash(ls:*)
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # Search - HQ + Codebase Search

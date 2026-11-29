@@ -2,6 +2,10 @@
 name: deploy
 description: Deploy or share generated HQ artifacts through hq-deploy.
 allowed-tools: Read, Grep, Bash(tar:*), Bash(curl:*), Bash(npm:*), Bash(npx:*), Bash(bun:*), Bash(pnpm:*), Bash(yarn:*), Bash(docker:*), Bash(git:*), Bash(ls:*), Bash(cat:*), Bash(aws:*), Bash(jq:*), Bash(op:*), Bash(source:*), Bash(pbcopy:*), Bash(chmod:*), Bash(node:*), Bash(lsof:*), Bash(mkdir:*), Bash(echo:*), Bash(wait:*), Bash(disown:*), Bash(test:*), Bash(touch:*), Bash(rm:*), Bash(paste:*), Bash(.claude/skills/deploy/scripts/identity-resolve.sh:*), Bash(.claude/skills/deploy/scripts/sensitivity-check.sh:*), Bash(.claude/skills/deploy/scripts/guardrails-check.sh:*), Bash(.claude/skills/deploy/scripts/deploy-api-request.sh:*), Bash(.claude/skills/deploy/scripts/list-apps.sh:*), Bash(APPS_JSON=$(HQ_DEPLOY_JWT="$JWT" .claude/skills/deploy/scripts/list-apps.sh:*), Bash(.claude/skills/deploy/scripts/og-inject.sh:*), Bash(.claude/skills/deploy/scripts/password-helper.sh:*), Bash(.claude/skills/deploy/scripts/route-host.sh:*), Bash(ROUTE_RECORD_JSON=$(.claude/skills/deploy/scripts/route-host.sh:*), Bash(.claude/skills/deploy/scripts/deploy-record-step.sh:*), Bash(RECORD_JSON=$(.claude/skills/deploy/scripts/deploy-record-step.sh:*), Bash(.claude/skills/deploy/scripts/deploy-reuse-check.sh:*), Bash(REUSE_JSON=$(.claude/skills/deploy/scripts/deploy-reuse-check.sh:*), Bash(.claude/skills/deploy/scripts/site-events.sh:*), Bash(.claude/skills/deploy/scripts/comments-watch.sh:*), Bash(.claude/skills/deploy/scripts/deploy-record-backfill.sh:*), Bash(hq monitor:*), Edit, Write
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # Deploy Engine

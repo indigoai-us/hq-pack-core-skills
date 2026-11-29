@@ -2,6 +2,10 @@
 name: newcompany
 description: "Scaffold a new HQ company, optionally through to operational: knowledge, workers, brand, integrations, access rules, and invites."
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # /newcompany — Company Scaffolding → Operational Setup

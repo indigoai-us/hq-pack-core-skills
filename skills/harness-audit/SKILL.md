@@ -2,6 +2,10 @@
 name: harness-audit
 description: Score an HQ setup across hooks, context, gates, persistence, search, security, and cost.
 allowed-tools: Read, Bash, Grep
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # /harness-audit - HQ Infrastructure Quality Score

@@ -2,6 +2,10 @@
 name: worktree
 description: "Create a git worktree under workspace/worktrees/ off the latest origin default branch and route all work through it."
 allowed-tools: Bash(bash .claude/skills/worktree/worktree.sh:*), Bash(git:*), Read, AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires git."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "git"
 ---
 
 # Worktree

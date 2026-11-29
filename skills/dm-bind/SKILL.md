@@ -2,6 +2,10 @@
 name: dm-bind
 description: Bind this session to one HQ DM channel — post structured status updates there and listen for replies (feedback, requests) that steer the work.
 allowed-tools: Bash(hq:*), Bash(bash core/scripts/hq-dm-bind.sh:*), Read
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # /dm-bind — one channel for updates in, feedback out

@@ -30,6 +30,7 @@ contributes:
     - commit-main
     - conduct
     - conduct-join
+    - conduct-runners
     - convert-codex
     - create-skill
     - daily-brief
@@ -99,6 +100,7 @@ contributes:
     - quality-gate
     - registry
     - resolve-conflicts
+    - restart-sessions
     - resume-all
     - resumework
     - retro
@@ -109,6 +111,7 @@ contributes:
     - run-project
     - schedule
     - search
+    - settings-override
     - ship
     - signals
     - startwork
@@ -120,6 +123,7 @@ contributes:
     - team-access
     - to-tickets
     - track-estimate
+    - tui-monitor
     - tutorial
     - wayfinder
     - work-broadcast

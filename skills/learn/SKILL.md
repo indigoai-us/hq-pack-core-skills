@@ -2,6 +2,10 @@
 name: learn
 description: Turn reusable findings into scoped policies or insight files.
 allowed-tools: Read, Write, Edit, Grep, Glob, Bash(qmd:*), Bash(grep:*), Bash(mkdir:*), Bash(date:*), Bash(ls:*), Bash(bash:*), Bash(git:*), Bash(rm:*), Bash(stat:*), Bash, Bash(bash core/scripts/read-policy-frontmatter.sh:*)
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. On Antigravity 2.34+, /learn collides with the built-in slash command."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_collisions: "antigravity:learn"
 ---
 
 # Learn - Automated Learning Pipeline

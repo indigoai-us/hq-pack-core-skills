@@ -2,6 +2,11 @@
 name: review
 description: "Pre-landing code review of the git diff; critical issues block the PR. Use before a PR or when asked to review changes."
 allowed-tools: Read, Grep, Glob, Bash(git:*), Bash(bash:*), Bash(bash "$HQ_ROOT/core/scripts/commit-secret-scan.sh:*), Bash(bash "$HQ_ROOT/core/scripts/review-checkout.sh:*), Bash(gh pr checks:*), AskUserQuestion, Task
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires git and gh CLI. On Claude Code 2.x and Codex CLI 0.169+, /review collides with the built-in slash command."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "git,gh"
+  hq_collisions: "claude:review,codex:review"
 ---
 
 # Pre-Landing Code Review

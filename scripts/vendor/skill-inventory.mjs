@@ -25,10 +25,14 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const GENERATED_BY = 'scripts/vendor/skill-inventory.sh';
 const JSON_PATH = 'commands.json';
 const SCOPE = 'shipped';
+const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
+const COLLISIONS_PATH = path.join(SCRIPT_DIR, 'runtime-builtin-collisions.json');
+export const DEFAULT_RUNTIMES = ['claude', 'codex', 'grok', 'antigravity'];
 
 // Near-duplicate rule: Jaccard similarity of description token sets.
 // Tokens are lowercase [a-z0-9]+ runs of 3+ characters minus STOPWORDS.
@@ -113,7 +117,8 @@ function inlineList(v) {
 }
 
 // Minimal YAML subset: top-level scalars, quoted scalars, folded (>, >-) and
-// literal (|, |-) blocks, inline [a, b] lists, and "- item" block lists.
+// literal (|, |-) blocks, inline [a, b] lists, "- item" block lists, and
+// one-level nested flat string maps (e.g. agentskills.io `metadata:`).
 export function parseFrontmatter(text) {
   const lines = text.split(/\r?\n/);
   if (lines[0] !== '---') return { front: {}, body: text };
@@ -131,9 +136,49 @@ export function parseFrontmatter(text) {
       while (i + 1 < fm.length && (/^\s/.test(fm[i + 1]) || fm[i + 1] === '')) block.push(fm[++i].trim());
       front[key] = rest[0] === '>' ? block.filter(Boolean).join(' ') : block.join('\n').trim();
     } else if (rest === '') {
-      const items = [];
-      while (i + 1 < fm.length && /^\s*-\s+/.test(fm[i + 1])) items.push(unquote(fm[++i].replace(/^\s*-\s+/, '')));
-      front[key] = items.length ? items : '';
+      let nextIdx = i + 1;
+      while (nextIdx < fm.length && fm[nextIdx].trim() === '') nextIdx++;
+      if (nextIdx < fm.length && /^\s*-\s+/.test(fm[nextIdx])) {
+        const items = [];
+        while (i + 1 < fm.length && (/^\s*-\s+/.test(fm[i + 1]) || fm[i + 1].trim() === '')) {
+          i++;
+          if (/^\s*-\s+/.test(fm[i])) items.push(unquote(fm[i].replace(/^\s*-\s+/, '')));
+        }
+        front[key] = items.length ? items : '';
+      } else if (nextIdx < fm.length && /^\s+[A-Za-z0-9_-]+:(.*)$/.test(fm[nextIdx])) {
+        const map = {};
+        while (i + 1 < fm.length && (/^\s/.test(fm[i + 1]) || fm[i + 1].trim() === '')) {
+          i++;
+          const nm = /^\s+([A-Za-z0-9_-]+):(.*)$/.exec(fm[i]);
+          if (!nm) continue;
+          const nKey = nm[1];
+          const nRest = nm[2].trim();
+          if (/^[>|][+-]?$/.test(nRest)) {
+            const baseIndent = fm[i].match(/^(\s+)/)[1].length;
+            const block = [];
+            while (i + 1 < fm.length) {
+              const next = fm[i + 1];
+              if (next.trim() === '') {
+                block.push('');
+                i++;
+                continue;
+              }
+              const ind = (next.match(/^(\s+)/) || ['', ''])[1].length;
+              if (ind <= baseIndent) break;
+              block.push(next.trim());
+              i++;
+            }
+            map[nKey] = nRest[0] === '>' ? block.filter(Boolean).join(' ') : block.join('\n').trim();
+          } else {
+            map[nKey] = unquote(nRest);
+          }
+        }
+        front[key] = map;
+      } else {
+        front[key] = '';
+      }
+    } else if (rest === '{}') {
+      front[key] = {};
     } else if (rest.startsWith('[') && rest.endsWith(']')) {
       front[key] = inlineList(rest);
     } else {
@@ -162,6 +207,111 @@ function firstParagraph(body) {
 
 const asList = (v) => (Array.isArray(v) ? v : typeof v === 'string' && v ? [v] : []);
 const dedupe = (xs) => xs.filter((x, i) => x && xs.indexOf(x) === i);
+const csvList = (v) => {
+  const parts = [];
+  for (const item of asList(v)) {
+    for (const part of String(item).split(',')) {
+      const trimmed = part.trim();
+      if (trimmed) parts.push(trimmed);
+    }
+  }
+  return dedupe(parts);
+};
+
+// ── Collision registry & runtime compatibility ────────────────────────────
+
+export function loadCollisionRegistry() {
+  if (!isFile(COLLISIONS_PATH)) return { version: 1, runtimes: {} };
+  const raw = JSON.parse(fs.readFileSync(COLLISIONS_PATH, 'utf8'));
+  const runtimes = {};
+  for (const [rt, cfg] of Object.entries(raw.runtimes || {})) {
+    const key = rt.toLowerCase();
+    runtimes[key] = {
+      label: typeof cfg?.label === 'string' ? cfg.label : rt,
+      version: typeof cfg?.version === 'string' ? cfg.version : null,
+      commands: new Set(asList(cfg?.commands).map((c) => String(c).replace(/^\//, '').toLowerCase())),
+    };
+  }
+  return { version: raw.version || 1, runtimes };
+}
+
+function parseDeclaredCollisions(raw, bareName) {
+  const declared = new Map();
+  for (const entry of csvList(raw)) {
+    const idx = entry.indexOf(':');
+    let runtime;
+    let cmd;
+    if (idx >= 0) {
+      runtime = entry.slice(0, idx).trim().toLowerCase();
+      cmd = entry.slice(idx + 1).trim().replace(/^\//, '').toLowerCase();
+    } else {
+      runtime = entry.toLowerCase();
+      cmd = bareName.toLowerCase();
+    }
+    if (!runtime || !cmd) continue;
+    declared.set(`${runtime}\0${cmd}`, { runtime, command: `/${cmd}` });
+  }
+  return declared;
+}
+
+function resolveRuntimeMetadata(front, invokeName, registry) {
+  const bare = invokeName.slice(invokeName.lastIndexOf(':') + 1);
+  const compatibility =
+    typeof front.compatibility === 'string' && front.compatibility.trim() ? front.compatibility.trim() : null;
+  const meta =
+    front.metadata && typeof front.metadata === 'object' && !Array.isArray(front.metadata) ? front.metadata : {};
+
+  const requires = csvList(meta.hq_requires);
+  const rawRuntimes = csvList(meta.hq_runtimes).map((r) => r.toLowerCase());
+  let runtimes;
+  if (rawRuntimes.length > 0) {
+    const expanded = [];
+    for (const rt of rawRuntimes) {
+      if (rt === 'all') expanded.push(...DEFAULT_RUNTIMES);
+      else expanded.push(rt);
+    }
+    runtimes = dedupe(expanded);
+  } else if (requires.some((req) => /^mcp__ccd_/i.test(req))) {
+    runtimes = ['claude-desktop'];
+  } else {
+    runtimes = [...DEFAULT_RUNTIMES];
+  }
+
+  const declared = parseDeclaredCollisions(meta.hq_collisions, bare);
+  const collisions = [];
+  const seen = new Set();
+
+  if (!invokeName.includes(':')) {
+    const bareLower = bare.toLowerCase();
+    for (const rt of Object.keys(registry.runtimes).sort()) {
+      const cfg = registry.runtimes[rt];
+      if (!cfg.commands.has(bareLower)) continue;
+      const key = `${rt}\0${bareLower}`;
+      seen.add(key);
+      collisions.push({
+        runtime: rt,
+        version: cfg.version,
+        command: `/${bare}`,
+        declared: declared.has(key),
+      });
+    }
+  }
+
+  for (const [key, item] of declared.entries()) {
+    if (seen.has(key)) continue;
+    const cfg = registry.runtimes[item.runtime];
+    collisions.push({
+      runtime: item.runtime,
+      version: cfg ? cfg.version : null,
+      command: item.command,
+      declared: true,
+    });
+  }
+
+  collisions.sort((a, b) => a.runtime.localeCompare(b.runtime) || a.command.localeCompare(b.command));
+
+  return { compatibility, runtimes, requires, collisions };
+}
 
 // ── Discovery ─────────────────────────────────────────────────────────────
 
@@ -189,13 +339,14 @@ function listDirs(p) {
     .sort();
 }
 
-function makeEntry(root, file, invokeName, scope, kind) {
+function makeEntry(root, file, invokeName, scope, kind, registry) {
   const raw = fs.readFileSync(file);
   const { front, body } = parseFrontmatter(raw.toString('utf8'));
   const bare = invokeName.slice(invokeName.lastIndexOf(':') + 1);
   const name = (typeof front.name === 'string' && front.name.trim()) || bare;
   const description = (typeof front.description === 'string' && front.description.trim()) || firstParagraph(body);
   const uid = typeof front.skill_uid === 'string' ? front.skill_uid.trim() : '';
+  const { compatibility, runtimes, requires, collisions } = resolveRuntimeMetadata(front, invokeName, registry);
   return {
     name,
     description,
@@ -207,6 +358,11 @@ function makeEntry(root, file, invokeName, scope, kind) {
     group: groupFor(name, description),
     source: path.relative(root, file).split(path.sep).join('/'),
     hash: `sha256:${createHash('sha256').update(raw).digest('hex')}`,
+    duplicates: { exact: [], drifted: [], near: [] },
+    compatibility,
+    runtimes,
+    requires,
+    collisions,
     kind,
   };
 }
@@ -214,10 +370,11 @@ function makeEntry(root, file, invokeName, scope, kind) {
 // Pack skills are linked unprefixed into .claude/skills/<dir>, so each one
 // takes the scope and invoke staging gives an unprefixed .claude/skills dir.
 export function discover(root) {
+  const registry = loadCollisionRegistry();
   const skills = [];
   for (const dir of listDirs(path.join(root, 'skills'))) {
     const file = path.join(root, 'skills', dir, 'SKILL.md');
-    if (isFile(file)) skills.push(makeEntry(root, file, dir, 'core', 'skill'));
+    if (isFile(file)) skills.push(makeEntry(root, file, dir, 'core', 'skill', registry));
   }
   return { skills, commands: [] };
 }

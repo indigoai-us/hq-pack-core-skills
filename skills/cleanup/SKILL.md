@@ -2,6 +2,9 @@
 name: cleanup
 description: Audit and clean HQ structures, indexes, and stale content.
 allowed-tools: Task, Read, Glob, Grep, Bash, Write, Edit, AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # /cleanup - HQ Maintenance
