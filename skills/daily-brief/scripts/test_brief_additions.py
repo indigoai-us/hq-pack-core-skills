@@ -2375,7 +2375,28 @@ def test_welcome_project_count_leaves_out_other_companies():
 
 def test_current_session_ids_reads_the_harness_environment():
     assert sweep.current_session_ids({}) == set()
-    assert sweep.current_session_ids({'CLAUDE_CODE_SESSION_ID': 'a', 'CODEX_THREAD_ID': 'b', 'CLAUDE_SESSION_ID': ''}) == {'a', 'b'}
+    assert sweep.current_session_ids({
+        'CLAUDE_CODE_SESSION_ID': 'a',
+        'CODEX_THREAD_ID': 'b',
+        'CLAUDE_SESSION_ID': '',
+        'GROK_SESSION_ID': 'g1',
+        'ANTIGRAVITY_CONVERSATION_ID': 'ag1',
+    }) == {'a', 'b', 'g1', 'ag1'}
+
+
+def test_inventory_discovers_antigravity_sessions_and_excludes_running():
+    with tempfile.TemporaryDirectory() as home:
+        tdir = os.path.join(home, '.gemini', 'antigravity', 'brain', 'ag-conv-001', '.system_generated', 'logs')
+        os.makedirs(tdir)
+        tpath = os.path.join(tdir, 'transcript.jsonl')
+        with open(tpath, 'w', encoding='utf-8') as f:
+            f.write('{"step_index":0,"source":"USER","type":"USER_INPUT","content":"hello"}\n')
+        inv = ls_mod.inventory(home=home)
+        assert inv['counts'].get('antigravity') == 1, inv['counts']
+        assert inv['sessions'].get('ag-conv-001') == 'antigravity', inv['sessions']
+        # When ANTIGRAVITY_CONVERSATION_ID matches the only session, welcome_block treats it as the running session
+        w = sweep.welcome_block([], None, True, None, inv=inv, current_session=sweep.current_session_ids({'ANTIGRAVITY_CONVERSATION_ID': 'ag-conv-001'}))
+        assert w['import'] is None, w['import']
 
 
 def main():

@@ -1236,7 +1236,14 @@ TOOL_NAMES = {'claude': 'Claude Code', 'codex': 'Codex'}
 IMPORT_SESSION_FIELDS = ('total', 'claude', 'codex', 'cursor', 'days_seen', 'first_at', 'last_at')
 # welcome.import, in output order. SKILL.md "Import report contract" documents each one.
 IMPORT_FIELDS = ('path', 'scanned_at', 'source', 'written_at', *IMPORT_COUNT_KEYS, 'sessions', 'tools', 'projects')
-SESSION_ID_ENV = ('CLAUDE_CODE_SESSION_ID', 'CLAUDE_SESSION_ID', 'CODEX_THREAD_ID', 'CODEX_SESSION_ID')
+SESSION_ID_ENV = (
+    'CLAUDE_CODE_SESSION_ID',
+    'CLAUDE_SESSION_ID',
+    'CODEX_THREAD_ID',
+    'CODEX_SESSION_ID',
+    'GROK_SESSION_ID',
+    'ANTIGRAVITY_CONVERSATION_ID',
+)
 IMPORT_REPORT_MAX_BYTES = 1024 * 1024  # a larger report.json is skipped
 IMPORT_REPORT_MAX_DEPTH = 32           # so is one nested deeper than this
 # With no harness id for the running session, a transcript written to in the

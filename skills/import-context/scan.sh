@@ -500,6 +500,14 @@ emit_conversation_stores() {
       '{source:"grok", path:$p, sessions:$n}')")
   fi
 
+  # Google Antigravity: ~/.gemini/antigravity/brain/<conversation-id>/.system_generated/logs/transcript.jsonl
+  d="$HOME/.gemini/antigravity/brain"
+  if [[ -d "$d" ]]; then
+    count="$(find "$d" -type f -name 'transcript.jsonl' -path '*/.system_generated/logs/transcript.jsonl' 2>>"$DISCOVERY_LOG" | grep -c '' || true)"
+    arr+=("$(jq -n --arg p "$(sub_home "$d")" --argjson n "${count:-0}" \
+      '{source:"antigravity", path:$p, sessions:$n}')")
+  fi
+
   if [[ -n "$CLAUDE_EXPORT" ]]; then
     cj="$CLAUDE_EXPORT"
     [[ -d "$cj" ]] && cj="$cj/conversations.json"
