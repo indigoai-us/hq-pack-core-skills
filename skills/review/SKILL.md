@@ -38,8 +38,9 @@ per PR head, and do not put review checkouts in `/tmp`. Policy:
 `hq-pr-review-light-local-footprint`.
 
 ```bash
-bash "$HQ_ROOT/core/scripts/review-checkout.sh" prepare --repo OWNER/NAME --pr N
-bash "$HQ_ROOT/core/scripts/review-checkout.sh" affected --repo OWNER/NAME
+# Replace <hq-root> with the literal absolute HQ root path:
+bash <hq-root>/core/scripts/review-checkout.sh prepare --repo OWNER/NAME --pr N
+bash <hq-root>/core/scripts/review-checkout.sh affected --repo OWNER/NAME
 gh pr checks N -R OWNER/NAME
 ```
 
@@ -85,10 +86,11 @@ Scan every file the branch changed for secrets. Run it from any folder inside
 the repo under review:
 
 ```bash
-bash "$HQ_ROOT/core/scripts/commit-secret-scan.sh" pr-check origin/main
+# Replace <hq-root> with the literal absolute HQ root path:
+bash <hq-root>/core/scripts/commit-secret-scan.sh pr-check origin/main
 ```
 
-(`$HQ_ROOT` is the HQ folder; use its absolute path if the variable is unset.)
+(Use the literal absolute path of your HQ root folder for `<hq-root>`.)
 This runs whether or not commit-time scanning is turned on, and catches
 anything committed with the check skipped or from another machine. It is
 offline (`hq scan secrets`, hq CLI 5.345.86+) and prints rule, file and line,

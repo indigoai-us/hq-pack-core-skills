@@ -183,16 +183,32 @@ discipline:
 
 ## Background Monitors (not sleep loops)
 
-NEVER busy-wait with foreground `sleep` loops. Use the harness's background
-facilities:
+NEVER busy-wait with foreground `sleep` loops. Use the active harness's
+supported waiting and scheduling primitives:
 
-- `gh run watch` / long-poll commands via Bash `run_in_background: true` — the
-  harness re-invokes you when they exit.
-- The `Monitor` tool with an until-condition for waiting on external state.
-- Scheduled tasks / cron workflows for anything beyond the session's horizon.
+- **Claude Code:** `gh run watch` / `gh pr checks --watch` via Bash
+  `run_in_background: true` (harness re-invokes on exit), the `Monitor` tool
+  with an until-condition for external state, `TaskCreate`/`TaskUpdate` for
+  checklist tracking, and `CronCreate`/`CronList` or scheduled GitHub Actions
+  workflows for standing monitors.
+- **Google Antigravity:** `Monitor`, `CronCreate`, `CronList`, `TaskCreate`,
+  and `TaskUpdate` are unavailable. Run `gh pr checks --watch` / `gh run watch`
+  via `run_command` with async backgrounding (`WaitMsBeforeAsync`, which wakes
+  the session automatically on exit), track checklists with `update_steps`, and
+  create standing monitors as scheduled GitHub Actions workflows
+  (`.github/workflows/`). Do not invoke Antigravity's built-in scheduling or
+  workflow tools (blocked by HQ's Antigravity hook guard).
+- **Codex CLI and Grok Build:** `Monitor`, `CronCreate`, `CronList`,
+  `TaskCreate`, and `TaskUpdate` are unavailable. Watch CI and deploys with
+  blocking `gh pr checks <n> -R <owner/repo> --watch` or
+  `gh run watch <id> -R <owner/repo>`, track KPI checklists in plain markdown
+  or the session journal, and create standing monitors as scheduled GitHub
+  Actions workflows (`.github/workflows/`).
 
-Multiple independent watches (e.g. two repos' deploys) run as parallel
-background monitors, not serially.
+Multiple independent watches (e.g. two repos' deploys) run in parallel where
+the harness supports background commands, not serially. When `AskUserQuestion`
+is unavailable, use `ask_question` in Antigravity or a concise plain-text
+confirmation prompt in Codex/Grok.
 
 ## Step 7: DOCUMENT (foreground, last — after everything above is green)
 

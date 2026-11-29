@@ -156,8 +156,8 @@ Auto-deploy is opt-out. Honor user preference and rule out projects that shouldn
 `$PREF_FILE` is `~/.hq/deploy-prefs.json` — a file owned exclusively by `/deploy`. The legacy `~/.hq/config.json` is read-only here (backwards compat) and never written by this skill: that path is owned by the HQ Desktop App's strict `HqConfig` serde struct, and overlapping writers caused the HQ Desktop App to bail on every sync (see `feedback_3ab4f113-2e7c-4e4e-a171-771b47a2b5fd`).
 
 ```bash
-PREF_FILE="$HOME/.hq/deploy-prefs.json"
-LEGACY_PREF_FILE="$HOME/.hq/config.json"
+PREF_FILE=~/.hq/deploy-prefs.json
+LEGACY_PREF_FILE=~/.hq/config.json
 
 # One-time migration: lift deploy-owned fields out of the legacy file so
 # hq-sync can resume parsing ~/.hq/config.json as HqConfig. Read-only on the
@@ -166,7 +166,7 @@ if [ ! -f "$PREF_FILE" ] && [ -f "$LEGACY_PREF_FILE" ]; then
   LEGACY_DEFAULT=$(jq -r '.defaultOrg // empty' "$LEGACY_PREF_FILE" 2>/dev/null)
   LEGACY_PREF=$(jq -r '.deploy.preference // empty' "$LEGACY_PREF_FILE" 2>/dev/null)
   if [ -n "$LEGACY_DEFAULT" ] || [ -n "$LEGACY_PREF" ]; then
-    mkdir -p "$HOME/.hq"
+    mkdir -p ~/.hq
     jq -n --arg slug "$LEGACY_DEFAULT" --arg pref "$LEGACY_PREF" \
       '{} | (if $slug != "" then .defaultOrg = $slug else . end)
           | (if $pref  != "" then .deploy.preference = $pref else . end)' \
@@ -262,31 +262,34 @@ ORG_SLUG="${HQ_ORG:-}"
 
 # Priority 3: cwd → companies/{slug}/...
 if [ -z "$ORG_SLUG" ]; then
-  PWD_REAL="$(pwd -P)"
-  HQ_ROOT=""
-  D="$PWD_REAL"
-  while [ "$D" != "/" ] && [ -n "$D" ]; do
-    if [ -f "$D/companies/manifest.yaml" ]; then HQ_ROOT="$D"; break; fi
-    D="$(dirname "$D")"
-  done
-  if [ -n "$HQ_ROOT" ]; then
-    REL="${PWD_REAL#$HQ_ROOT/companies/}"
-    if [ "$REL" != "$PWD_REAL" ]; then
-      CAND="${REL%%/*}"
-      # Reject non-company paths like _template or stray files
-      if [ -d "$HQ_ROOT/companies/$CAND" ] && [[ "$CAND" != _* ]]; then
-        ORG_SLUG="$CAND"
-      fi
-    fi
-  fi
+  ORG_SLUG="$(python3 -c '
+import os
+cwd = os.path.realpath(".")
+d = cwd
+hq_root = ""
+while True:
+    if os.path.isfile(os.path.join(d, "companies", "manifest.yaml")):
+        hq_root = d
+        break
+    parent = os.path.dirname(d)
+    if parent == d:
+        break
+    d = parent
+if hq_root:
+    comp_root = os.path.join(hq_root, "companies") + os.sep
+    if cwd.startswith(comp_root):
+        cand = cwd[len(comp_root):].split(os.sep, 1)[0]
+        if cand and not cand.startswith("_") and os.path.isdir(os.path.join(hq_root, "companies", cand)):
+            print(cand)
+')"
 fi
 
 # Priority 4: ~/.hq/deploy-prefs.json defaultOrg (legacy ~/.hq/config.json read-only fallback)
-if [ -z "$ORG_SLUG" ] && [ -f "$HOME/.hq/deploy-prefs.json" ]; then
-  ORG_SLUG=$(jq -r '.defaultOrg // empty' "$HOME/.hq/deploy-prefs.json" 2>/dev/null)
+if [ -z "$ORG_SLUG" ] && [ -f ~/.hq/deploy-prefs.json ]; then
+  ORG_SLUG=$(jq -r '.defaultOrg // empty' ~/.hq/deploy-prefs.json 2>/dev/null)
 fi
-if [ -z "$ORG_SLUG" ] && [ -f "$HOME/.hq/config.json" ]; then
-  ORG_SLUG=$(jq -r '.defaultOrg // empty' "$HOME/.hq/config.json" 2>/dev/null)
+if [ -z "$ORG_SLUG" ] && [ -f ~/.hq/config.json ]; then
+  ORG_SLUG=$(jq -r '.defaultOrg // empty' ~/.hq/config.json 2>/dev/null)
 fi
 ```
 
@@ -297,7 +300,7 @@ Priorities 5 and 6 run in **A.5** once `$JWT` is in scope.
 When the user says "I use Vercel", "don't deploy my stuff":
 
 ```bash
-mkdir -p "$HOME/.hq"
+mkdir -p ~/.hq
 if [ -f "$PREF_FILE" ]; then
   jq '.deploy.preference = "vercel"' "$PREF_FILE" > "$PREF_FILE.tmp" && mv "$PREF_FILE.tmp" "$PREF_FILE"
 else
@@ -333,7 +336,12 @@ elif [ -f "vite.config.js" ] || [ -f "vite.config.ts" ] || [ -f "vite.config.mjs
   FRAMEWORK="vite"; OUTPUT_DIR="dist"; DEPLOY_TYPE="static"
 else
   FRAMEWORK="static"; DEPLOY_TYPE="static"
-  for d in dist build out public .; do [ -f "$d/index.html" ] && OUTPUT_DIR="$d" && break; done
+  if   [ -f dist/index.html ];   then OUTPUT_DIR="dist"
+  elif [ -f build/index.html ];  then OUTPUT_DIR="build"
+  elif [ -f out/index.html ];    then OUTPUT_DIR="out"
+  elif [ -f public/index.html ]; then OUTPUT_DIR="public"
+  elif [ -f index.html ];        then OUTPUT_DIR="."
+  fi
 fi
 
 # Backend API routes → upgrade to the `app` deploy type (per-app-function path).
@@ -371,8 +379,8 @@ else PM="npm"; fi
 ```bash
 DESIGN_PASS=1
 [ "$FRAMEWORK" != "static" ] && DESIGN_PASS=0          # framework builds (Next/Vite/Astro/Remix) own their design — never touch them
-[ -f "$OUTPUT_DIR/DESIGN.md" ] && DESIGN_PASS=0         # artifact already declares its own design system
-[ "$(jq -r '.deploy.designPass // "true"' "$HOME/.hq/deploy-prefs.json" 2>/dev/null)" = "false" ] && DESIGN_PASS=0   # user disabled globally
+(cd "$OUTPUT_DIR" && [ -f DESIGN.md ]) && DESIGN_PASS=0 # artifact already declares its own design system
+[ "$(jq -r '.deploy.designPass // "true"' ~/.hq/deploy-prefs.json 2>/dev/null)" = "false" ] && DESIGN_PASS=0   # user disabled globally
 case "$LATEST_USER_MSG" in                             # explicit opt-out in the latest message
   *as-is*|*"as is"*|*"no design"*|*"skip design"*|*"no restyle"*|*"don't restyle"*|*"dont restyle"*|*"leave the styling"*|*"keep the design"*|*"keep the styling"*) DESIGN_PASS=0 ;;
 esac
@@ -525,8 +533,8 @@ if [ -z "$ORG_SLUG" ] && [ "$IDENTITY_STATUS" = "ok" ] && [ -n "$JWT" ]; then
   # round-trip. ~/.hq/deploy-prefs.json only — never ~/.hq/config.json, which
   # HQ Sync parses as a strict HqConfig.
   if [ -n "$ORG_SLUG" ]; then
-    mkdir -p "$HOME/.hq"
-    PREFS="$HOME/.hq/deploy-prefs.json"
+    mkdir -p ~/.hq
+    PREFS=~/.hq/deploy-prefs.json
     if [ -f "$PREFS" ]; then
       jq --arg slug "$ORG_SLUG" '.defaultOrg = $slug' \
         "$PREFS" > "$PREFS.tmp" && mv "$PREFS.tmp" "$PREFS"
@@ -654,7 +662,7 @@ Walks `$OUTPUT_DIR`, includes root `api/` handlers for `DEPLOY_TYPE=app`, applie
 T_GUARDRAILS=$(mktemp -t hq-deploy-guardrails.XXXXXX)
 GUARDRAILS_API_DIR=""
 if [ "$DEPLOY_TYPE" = "app" ] && [ "$OUTPUT_DIR" != "." ]; then
-  GUARDRAILS_API_DIR="$PWD/api"
+  GUARDRAILS_API_DIR="$(python3 -c 'import os; print(os.path.abspath("api"))')"
 fi
 .claude/skills/deploy/scripts/guardrails-check.sh "$OUTPUT_DIR" "$GUARDRAILS_API_DIR" > "$T_GUARDRAILS" 2>/dev/null &
 GUARDRAILS_PID=$!
@@ -864,13 +872,24 @@ With `ROUTE_MODE=true`, skip the app lookup below and continue with social previ
 ```bash
 SAME_SITE=$(jq -r '.site' <<<"$SAME_HOST")
 KEEP_OUT=$(mktemp -d -t hq-deploy-keep.XXXXXX)
-cp -R "$OUTPUT_DIR/." "$KEEP_OUT/"
-jq -r '.routes[] | select(. != "/")' <<<"$SAME_HOST" | while IFS= read -r r; do
-  rel="${r#/}"; rel="${rel%/}"
-  { [ -n "$rel" ] && [ ! -e "$KEEP_OUT/$rel" ]; } || continue
-  mkdir -p "$KEEP_OUT/$(dirname "$rel")"
-  cp -R "$SAME_SITE/$rel" "$KEEP_OUT/$rel"
-done
+python3 -c '
+import json, os, shutil, sys
+out_dir, same_site, keep_out, same_host = sys.argv[1:5]
+shutil.copytree(out_dir, keep_out, dirs_exist_ok=True)
+for r in json.loads(same_host).get("routes", []):
+    rel = r.strip("/")
+    if not rel:
+        continue
+    dst = os.path.join(keep_out, rel)
+    src = os.path.join(same_site, rel)
+    if os.path.exists(dst) or not os.path.exists(src):
+        continue
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    if os.path.isdir(src):
+        shutil.copytree(src, dst)
+    else:
+        shutil.copy2(src, dst)
+' "$OUTPUT_DIR" "$SAME_SITE" "$KEEP_OUT" "$SAME_HOST"
 rerun_guardrails "$KEEP_OUT" || { rm -rf "$KEEP_OUT"; echo "[deploy] site too large to keep the other pages" >&2; }
 ```
 
