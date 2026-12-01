@@ -1,7 +1,7 @@
 ---
 name: decision-desk
 description: "Owner decision desk for a /super-conductor link: opens one picker per queued decision and writes answers back. Triggers: '/decision-desk <link>', 'open the decision desk'."
-allowed-tools: Bash(node core/scripts/super-conductor-decisions.mjs:*), Bash(hq monitor:*), Bash(hq lanes link send:*), Bash(bash core/scripts/hq-session.sh:*), Bash(cat:*), Bash(ls:*), Read, AskUserQuestion, PushNotification, mcp__ccd_session_mgmt__set_session_title, mcp__ccd_session_mgmt__send_message
+allowed-tools: Bash(node core/scripts/super-conductor-decisions.mjs:*), Bash(hq monitor:*), Bash(hq runners link send:*), Bash(bash core/scripts/hq-session.sh:*), Bash(cat:*), Bash(ls:*), Read, AskUserQuestion, PushNotification, mcp__ccd_session_mgmt__set_session_title, mcp__ccd_session_mgmt__send_message
 argument-hint: "<link>"
 compatibility: "Requires Claude Desktop (mcp__ccd_session_mgmt) and hq CLI. Cannot run in Codex CLI, Grok Build, or Antigravity."
 metadata:
@@ -140,7 +140,7 @@ session's relay failed or it was closed), so a relay is never duplicated.
 
 1. On the link, when the row has `relay.link` and `relay.child`:
    ```bash
-   hq lanes link send --link <relay.link> --child <relay.child> \
+   hq runners link send --link <relay.link> --child <relay.child> \
      --text "OWNER GO (decision desk, <ISO time>): <question> → <answer>"
    ```
    The text is the owner's pick quoted as it was asked, nothing added. A

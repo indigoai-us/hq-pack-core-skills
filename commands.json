@@ -325,7 +325,7 @@
     },
     {
       "name": "conduct",
-      "description": "Orchestrator mode: coordinate only; small tasks go to subagents, worker areas to standing hq lanes. Triggers: /conduct, run everything in the background.",
+      "description": "Orchestrator mode: coordinate only; small tasks go to subagents, worker areas to standing hq runners. Triggers: /conduct, run everything in the background.",
       "scope": "core",
       "tags": [],
       "searchTerms": [],
@@ -333,7 +333,7 @@
       "skillUid": null,
       "group": "session state",
       "source": "skills/conduct/SKILL.md",
-      "hash": "sha256:69f8990d13faa92086c676f820f31a151ac702248093777c1e961f73b269ebb4",
+      "hash": "sha256:1033c1f642c41d49ac4ec0adfc89a2f70ce3183525a62fad2283b8b95a2e5194",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -361,7 +361,7 @@
       "skillUid": null,
       "group": "session state",
       "source": "skills/conduct-join/SKILL.md",
-      "hash": "sha256:0986ce2c7be2a7da2ecde8b74ea1ae2f540028518e92db70e7a022b5e9e5ae2d",
+      "hash": "sha256:1643fb2fadd90f0782c928bf82d7f165a3a76025c33e04f7d1c284b8ebbea907",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -499,7 +499,7 @@
       "skillUid": null,
       "group": "other",
       "source": "skills/decision-desk/SKILL.md",
-      "hash": "sha256:cf863f18cbac9ba2e5c68ba425437d1f95def0e438b1c3a519dfa8e8ba6f398b",
+      "hash": "sha256:83f3f2608443c465855a0100412447f9dbecfc65f34ae792931fe3eecd809e0c",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -525,7 +525,7 @@
       "skillUid": null,
       "group": "other",
       "source": "skills/decision-queue/SKILL.md",
-      "hash": "sha256:aef6cbdfbeaa04269328f7860d3c937a2fb08a4a973ab533e624942ad72f8bb6",
+      "hash": "sha256:e238e88d1c5afdfbe4fc21ab3769ed995ce315fd901f353fe3dbf366198b0151",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -823,7 +823,7 @@
       "skillUid": null,
       "group": "ship",
       "source": "skills/execute-task/SKILL.md",
-      "hash": "sha256:2378cd279e8fbbc5c0b6baab96e1b5ff6c580c9b617c8dfc0f88ce35525eb357",
+      "hash": "sha256:c12e0cd2264dd6b9209a9f4e5c9efb600cd52e98f6d9560543a7d31670ab3f7d",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -2049,7 +2049,7 @@
       "skillUid": null,
       "group": "capture",
       "source": "skills/overnight/SKILL.md",
-      "hash": "sha256:b5eb42c10b97e0ff3ad8af9173cbc229e84c77600f46fbea08808a5ad1c5ce54",
+      "hash": "sha256:d68d5dea02c33ff273818da455bec1d1ed4fdedbcd206d74141ffa601d123d3b",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -2539,7 +2539,7 @@
       "skillUid": null,
       "group": "ship",
       "source": "skills/run-project/SKILL.md",
-      "hash": "sha256:27f1ced1f57aa5a3fd675c29c0d170a5398f291da4773cf339c435dc339d97f9",
+      "hash": "sha256:29fdb372ddccf40e314b929c21e0e9604453c4ce496cf6ea5c44492751c15dc5",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -2787,7 +2787,7 @@
       "skillUid": null,
       "group": "session state",
       "source": "skills/super-conductor/SKILL.md",
-      "hash": "sha256:1c89fe96f8637915fdce856782a75d9f77ac6f037b099e18c2357b0d60a7743f",
+      "hash": "sha256:4d919826532974af9bcc7df06fb6c8e72879e054326aec99bef56b4cc69a30c4",
       "duplicates": {
         "exact": [],
         "drifted": [],
