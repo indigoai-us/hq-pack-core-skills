@@ -40,7 +40,7 @@ hq runners link join --link "{link}" --name "{name}" \
   --host-session "{this session's desktop id, when the host exposes one}"
 ```
 
-`--engine` is the engine THIS session runs on (`claude`, `codex`, `grok`, or `antigravity`; `hq runners link join` accepts the same flag). It decides how the delivery hook reaches the model (see `/conduct` Step 5b), so a wrong value means messages that never arrive. On hosts without HQ hook dispatch (including Antigravity), check `hq lanes link inbox` at natural pauses (Step 3). `--host-session` is only known inside the Claude desktop app; omit it elsewhere.
+`--engine` is the engine THIS session runs on (`claude`, `codex`, `grok`, or `antigravity`; `hq runners link join` accepts the same flag). It decides how the delivery hook reaches the model (see `/conduct` Step 5b), so a wrong value means messages that never arrive. On hosts without HQ hook dispatch (including Antigravity), check `hq runners link inbox` at natural pauses (Step 3). `--host-session` is only known inside the Claude desktop app; omit it elsewhere.
 
 The command prints JSON. Read `.link`, `.name`, and
 `.conductor_host_session`. A non-empty `conductor_host_session` is the desktop

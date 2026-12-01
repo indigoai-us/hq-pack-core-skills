@@ -19,6 +19,7 @@ contributes:
     - accept
     - adr
     - architect
+    - archive-finished
     - ascii-graphic
     - brainstorm
     - calibration-report
@@ -66,6 +67,7 @@ contributes:
     - hq-logout
     - hq-secrets
     - hq-share
+    - hq-ship
     - hq-sync
     - hq-whoami
     - humanize
@@ -112,7 +114,6 @@ contributes:
     - schedule
     - search
     - settings-override
-    - ship
     - signals
     - startwork
     - storyboard

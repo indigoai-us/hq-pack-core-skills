@@ -84,6 +84,32 @@
       "collisions": []
     },
     {
+      "name": "archive-finished",
+      "description": "Hand off and archive finished child sessions of this session, logging closures and skipped reasons. Triggers: \\\"archive finished sessions\\\", \\\"close the done children\\\".",
+      "scope": "core",
+      "tags": [],
+      "searchTerms": [],
+      "invoke": "/archive-finished",
+      "skillUid": null,
+      "group": "session state",
+      "source": "skills/archive-finished/SKILL.md",
+      "hash": "sha256:2478928821d0a962113d6d889d140b720eaa6bc8a5449d1ebff512d366cde6bb",
+      "duplicates": {
+        "exact": [],
+        "drifted": [],
+        "near": []
+      },
+      "compatibility": "Requires Claude Desktop (mcp__ccd_session_mgmt) and gh CLI. Cannot run in Codex CLI, Grok Build, or Antigravity.",
+      "runtimes": [
+        "claude-desktop"
+      ],
+      "requires": [
+        "mcp__ccd_session_mgmt",
+        "gh-cli"
+      ],
+      "collisions": []
+    },
+    {
       "name": "ascii-graphic",
       "description": "Generate dark ASCII banner graphics for HQ and social launch assets.",
       "scope": "core",
@@ -361,7 +387,7 @@
       "skillUid": null,
       "group": "session state",
       "source": "skills/conduct-join/SKILL.md",
-      "hash": "sha256:1643fb2fadd90f0782c928bf82d7f165a3a76025c33e04f7d1c284b8ebbea907",
+      "hash": "sha256:1a2b4491e1426adcb81358db3427a5c14062ca54d7313f980d79d550ed8f901b",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -1362,6 +1388,35 @@
       "collisions": []
     },
     {
+      "name": "hq-ship",
+      "description": "Take PRs through review, merge, deploy, smoke test, and monitoring until every KPI is healthy. Triggers: \\\"ship this\\\", \\\"take this to prod\\\".",
+      "scope": "core",
+      "tags": [],
+      "searchTerms": [],
+      "invoke": "/hq-ship",
+      "skillUid": null,
+      "group": "ship",
+      "source": "skills/hq-ship/SKILL.md",
+      "hash": "sha256:823741ba2de8588e486e3b7b93fac6156dd3046cdfb72cc6dd638661fba84099",
+      "duplicates": {
+        "exact": [],
+        "drifted": [],
+        "near": []
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires git and gh CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "git",
+        "gh"
+      ],
+      "collisions": []
+    },
+    {
       "name": "hq-sync",
       "description": "Run a full bidirectional sync for cloud-backed HQ companies.",
       "scope": "core",
@@ -2209,7 +2264,7 @@
       "skillUid": null,
       "group": "share",
       "source": "skills/publish-docs/SKILL.md",
-      "hash": "sha256:884f09be7d8d0d6c82fb219b9982b2d208491fc5b52f1a84e6bf34a569f1407f",
+      "hash": "sha256:dda492e6e499bb75482bfe4240e3597dfbf45bd39c9fb7bd60622825629b9497",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -2419,7 +2474,7 @@
       "skillUid": null,
       "group": "ship",
       "source": "skills/review/SKILL.md",
-      "hash": "sha256:566e04ce524229701ad65b159cffeddd2acd21016c5d2b827a7b34e6ce3d9c6a",
+      "hash": "sha256:dfa915a1d250e4b87f77642b741ef337e8cd18725a2d7ad69868c1ba8e220110",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -2640,35 +2695,6 @@
         "antigravity"
       ],
       "requires": [],
-      "collisions": []
-    },
-    {
-      "name": "ship",
-      "description": "Take PRs through review, merge, deploy, smoke test, and monitoring until every KPI is healthy. Triggers: \\\"ship this\\\", \\\"take this to prod\\\".",
-      "scope": "core",
-      "tags": [],
-      "searchTerms": [],
-      "invoke": "/ship",
-      "skillUid": null,
-      "group": "ship",
-      "source": "skills/ship/SKILL.md",
-      "hash": "sha256:f0a74ab163acf72dac3de8531993f290749935f7dcd758f8697c1b0c137f8531",
-      "duplicates": {
-        "exact": [],
-        "drifted": [],
-        "near": []
-      },
-      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires git and gh CLI.",
-      "runtimes": [
-        "claude",
-        "codex",
-        "grok",
-        "antigravity"
-      ],
-      "requires": [
-        "git",
-        "gh"
-      ],
       "collisions": []
     },
     {
