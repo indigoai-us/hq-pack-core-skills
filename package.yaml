@@ -19,6 +19,7 @@ contributes:
     - accept
     - adr
     - architect
+    - archive-finished
     - ascii-graphic
     - brainstorm
     - calibration-report
@@ -30,6 +31,7 @@ contributes:
     - commit-main
     - conduct
     - conduct-join
+    - conduct-runners
     - convert-codex
     - create-skill
     - daily-brief
@@ -65,6 +67,7 @@ contributes:
     - hq-logout
     - hq-secrets
     - hq-share
+    - hq-ship
     - hq-sync
     - hq-whoami
     - humanize
@@ -99,6 +102,7 @@ contributes:
     - quality-gate
     - registry
     - resolve-conflicts
+    - restart-sessions
     - resume-all
     - resumework
     - retro
@@ -109,7 +113,7 @@ contributes:
     - run-project
     - schedule
     - search
-    - ship
+    - settings-override
     - signals
     - startwork
     - storyboard
@@ -120,6 +124,7 @@ contributes:
     - team-access
     - to-tickets
     - track-estimate
+    - tui-monitor
     - tutorial
     - wayfinder
     - work-broadcast

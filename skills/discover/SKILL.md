@@ -2,6 +2,9 @@
 name: discover
 description: "Pull a repo into HQ and turn parallel exploration into company knowledge and policies. Triggers: \"discover this repo\", \"ingest <repo>\"."
 allowed-tools: Read, Write, Edit, Bash, Glob, Grep, AskUserQuestion, Agent
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # Discover

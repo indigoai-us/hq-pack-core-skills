@@ -1,11 +1,21 @@
 ---
 name: super-conductor
-description: Become the standing conductor for everything live. Adopt every open Claude Code desktop session onto one conduct link, watch team comms (HQ DM inbox and DM channels) for requests, resolve collisions between sessions, and keep a persistent heartbeat that wakes it on a chosen interval (1, 5, 10 minutes, ...) to sweep the channels the owner picked (sessions, HQ DMs, Slack, email, X) until told to stop. Use when the user says "/super-conductor", "/conduct-all" (deprecated alias), "manage all my sessions", "watch everything while I'm away", "going to bed, manage open sessions and the team", or "conduct everything".
+description: "Run a named super-conductor that adopts open Claude Desktop sessions, watches team comms, resolves collisions, and queues owner decisions. Triggers: '/super-conductor', 'manage all my sessions'."
 allowed-tools: Bash(hq runners link:*), Bash(hq runners list:*), Bash(hq runners stop:*), Bash(hq runners reap:*), Bash(bash core/scripts/hq-session.sh:*), Bash(hq dm:*), Bash(hq channels:*), Bash(hq integrations:*), Bash(hq monitor:*), Bash(hq monitor start --persistent --json --target "session:claude:$CLAUDE_CODE_SESSION_ID" --description "super-conductor heartbeat <link>" -- bash core/scripts/super-conductor-heartbeat.sh:*), Bash(bash core/scripts/super-conductor-heartbeat.sh:*), Bash(hq mesh check:*), Bash(gh search prs:*), Bash(pgrep:*), Bash(ls:*), Bash(cat:*), Bash(tail:*), Bash(python3:*), Bash(node core/scripts/super-conductor-prefs.mjs:*), Bash(node core/scripts/super-conductor-sweep-check.mjs:*), Bash(node core/scripts/super-conductor-open-asks.mjs:*), Bash(node core/scripts/super-conductor-state.mjs:*), Bash(node core/scripts/super-conductor-requests.mjs:*), Bash(node core/scripts/super-conductor-decisions.mjs:*), Bash(node core/scripts/super-conductor-triage.mjs:*), mcp__ccd_session__start_session, Bash(hq runners questions:*), Bash(hq mesh story:*), Agent, Bash(node core/scripts/lib/super-conductor-scope.mjs:*), Read, Write, AskUserQuestion, ScheduleWakeup, mcp__ccd_session_mgmt__list_sessions, mcp__ccd_session_mgmt__send_message, mcp__ccd_session_mgmt__list_events, mcp__ccd_session_mgmt__get_session, mcp__ccd_session_mgmt__set_session_title, mcp__visualize__show_widget, mcp__visualize__read_me
 argument-hint: "[off | status | interval <1m|5m|10m|seconds> | channels <hq_dms,slack,email,x> | <note for the team>]"
+compatibility: "Requires Claude Desktop (mcp__ccd_session_mgmt) and hq CLI. Cannot run in Codex CLI, Grok Build, or Antigravity."
+metadata:
+  hq_runtimes: "claude-desktop"
+  hq_requires: "mcp__ccd_session_mgmt,hq-cli"
 ---
 
 # /super-conductor — one conductor for every live session and every team channel
+
+## Runtime guard (Claude Desktop only)
+
+This skill requires Claude Desktop (`mcp__ccd_session_mgmt`, `mcp__ccd_session__start_session`, `ScheduleWakeup`, and `hq monitor` targeting a Claude session). It cannot run in Google Antigravity, OpenAI Codex CLI, Grok Build, or headless/terminal Claude Code CLI.
+
+**Stop immediately** if `mcp__ccd_session_mgmt` tools are unavailable in this session (or if running in Antigravity, Codex, Grok, or CLI/headless mode). Tell the user in one sentence that `/super-conductor` requires Claude Desktop and cannot run in this runtime, then exit without executing any steps below.
 
 The parent session does no project work itself. It adopts the sessions that
 are already open, reads their working sets, prevents them from colliding,

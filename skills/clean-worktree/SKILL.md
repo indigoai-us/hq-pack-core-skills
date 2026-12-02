@@ -2,6 +2,10 @@
 name: clean-worktree
 description: "Merge an HQ worktree branch back into local main, then remove the worktree and branch. Local only; never pushes."
 allowed-tools: Bash(git:*), Bash(docker:*), Bash(ls:*), Bash(rmdir:*), Bash(bash "${HQ_ROOT}/core/scripts/clean-worktree-reconcile-handoff.sh:*), Read, AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires git."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "git"
 ---
 
 # Clean HQ Worktree

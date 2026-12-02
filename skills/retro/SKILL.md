@@ -2,6 +2,9 @@
 name: retro
 description: Run a project or session retrospective and capture reusable lessons.
 allowed-tools: Read, Write, Glob, Grep, Bash(git:*), Bash(qmd:*), Bash(bash core/scripts/handoff-builder-route.sh:*), Bash(bash core/scripts/handoff-autofile.sh:*), Bash(bash core/scripts/retro-merge-deficiencies.sh:*), AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # Retrospective

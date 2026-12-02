@@ -2,6 +2,10 @@
 name: journal
 description: Write structured session journal entries for durable working memory.
 allowed-tools: Bash, Read, Write
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # /journal

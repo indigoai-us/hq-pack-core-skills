@@ -1,8 +1,12 @@
 ---
 name: conduct-join
-description: Join this already-running session to a /conduct session as one of its children, so the conductor can send it instructions and receive its reports. Use when the user says "/conduct-join <link>", "join the conductor", "report to the conduct session", or pastes a link id that starts with "cl-". Also handles "leave" to detach.
+description: "Join this session to a /conduct session as a child worker so the conductor can send instructions and receive reports. Triggers: '/conduct-join <link>', 'join the conductor', 'cl-...', or 'leave'."
 allowed-tools: Bash(hq runners link:*), Bash(bash core/scripts/hq-session.sh:*), Read
 argument-hint: "<link id> [name] | leave | status"
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # /conduct-join — put this session under a conductor
@@ -32,14 +36,11 @@ and nothing else.
 
 ```bash
 hq runners link join --link "{link}" --name "{name}" \
-  --engine "{claude|codex|grok}" --title "{one line: what this session is doing}" \
+  --engine "{claude|codex|grok|antigravity}" --title "{one line: what this session is doing}" \
   --host-session "{this session's desktop id, when the host exposes one}"
 ```
 
-`--engine` is the engine THIS session runs on. It decides how the delivery hook
-reaches the model (see `/conduct` Step 5b), so a wrong value means messages that
-never arrive. `--host-session` is only known inside the Claude desktop app; omit
-it elsewhere.
+`--engine` is the engine THIS session runs on (`claude`, `codex`, `grok`, or `antigravity`; `hq runners link join` accepts the same flag). It decides how the delivery hook reaches the model (see `/conduct` Step 5b), so a wrong value means messages that never arrive. On hosts without HQ hook dispatch (including Antigravity), check `hq runners link inbox` at natural pauses (Step 3). `--host-session` is only known inside the Claude desktop app; omit it elsewhere.
 
 The command prints JSON. Read `.link`, `.name`, and
 `.conductor_host_session`. A non-empty `conductor_host_session` is the desktop

@@ -585,6 +585,7 @@ pj_begin() { # <state dir>
   [[ -d "$HOME/.claude/projects" ]] && srcs="$srcs"$'\n'"claude-code"
   [[ -d "$HOME/.codex/sessions" ]] && srcs="$srcs"$'\n'"codex"
   [[ -d "$HOME/.grok/sessions" ]] && srcs="$srcs"$'\n'"grok"
+  [[ -d "$HOME/.gemini/antigravity/brain" ]] && srcs="$srcs"$'\n'"antigravity"
   [[ -n "$CLAUDE_EXPORT" ]] && srcs="$srcs"$'\n'"claude-ai"
   srcs="$srcs"$'\n'"artifacts"
   PJ_SOURCES="$srcs"
@@ -595,6 +596,7 @@ pj_begin() { # <state dir>
       claude-code) label="Claude Code" ;;
       codex) label="Codex" ;;
       grok) label="Grok" ;;
+      antigravity) label="Antigravity" ;;
       claude-ai) label="claude.ai export" ;;
       artifacts) label="Skills and settings" ;;
     esac
@@ -610,6 +612,7 @@ pj_run_sources() {
   pj_has_source claude-code && pj_source_sessions claude-code "$HOME/.claude/projects" '*.jsonl' claude-code-cwd
   pj_has_source codex       && pj_source_sessions codex "$HOME/.codex/sessions" '*.jsonl' codex-cwd
   pj_has_source grok        && pj_source_sessions grok "$HOME/.grok/sessions" 'updates.jsonl' -
+  pj_has_source antigravity && pj_source_sessions antigravity "$HOME/.gemini/antigravity/brain" 'transcript.jsonl' -
   pj_has_source claude-ai   && pj_source_claude_ai
   pj_event_source artifacts scanning
   return 0

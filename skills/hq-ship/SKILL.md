@@ -1,10 +1,14 @@
 ---
-name: ship
+name: hq-ship
 description: "Take PRs through review, merge, deploy, smoke test, and monitoring until every KPI is healthy. Triggers: \"ship this\", \"take this to prod\"."
 allowed-tools: Bash, Read, Grep, Glob, Write, Edit, Agent, AskUserQuestion, TaskCreate, TaskUpdate, Monitor, CronCreate, CronList
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires git and gh CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "git,gh"
 ---
 
-# Ship
+# HQ Ship
 
 **REVIEW → LAND → DEPLOY → SMOKE → HEAL (on any failure) → MONITOR → DOCUMENT.**
 
@@ -59,8 +63,7 @@ actual repo names, URLs, workflow names, KPI probes) before touching anything.
 
 ## Step 0: Resolve Scope + Ordering
 
-1. Resolve each PR ref → `{repo, number, title, branch, base}`. Anchor every
-   `gh` call with `-R owner/repo`.
+1. Resolve each PR ref → `{repo, number, title, branch, base, head_sha}` and inspect repo merge capability (`gh api repos/{repo} --jq '{allow_auto_merge, delete_branch_on_merge}'`) plus whether the repo provides a batch-train executor (e.g. `scripts/ci/batch-train.py`). Anchor every `gh` call with `-R owner/repo`.
 2. Resolve the owning company; load company policy constraints via
    frontmatter-only scan of `companies/{co}/policies/` (digests are retired —
    SessionStart uses `inject-policy-on-trigger`) and the manifest infra fields
@@ -82,8 +85,10 @@ actual repo names, URLs, workflow names, KPI probes) before touching anything.
 5. Derive or confirm the KPI checklist. Each KPI must name its probe (command,
    URL, query, or workflow) — a KPI without a probe is not a KPI.
 6. Present the plan (PRs, order, deploy mechanisms, KPIs, done criteria) and
-   get an explicit go. Landing + deploying is irreversible-adjacent; this gate
-   is mandatory.
+   get an explicit go whenever any PR is MEDIUM/HIGH risk, cuts a release, or
+   triggers a production deploy without standing authorization. Clean, LOW-risk
+   merges covered by a standing auto-merge policy do not need an extra merge
+   prompt.
 
 ## Step 1: REVIEW (pre-merge gate)
 
@@ -100,17 +105,36 @@ in the smoke policy.)
 
 ## Step 2: LAND
 
-For each PR in the Step 0 order, reuse `/land` semantics:
+Reuse `/land` semantics, pinning every merge to the exact reviewed `head_sha`:
 
-1. Wait for CI green — use a background Monitor on
-   `gh pr checks {n} -R {repo}` (see Background Monitors below). Fix failures
-   at root cause; no skipped/loosened tests, ever.
-2. Resolve outstanding review threads (bot suggestions applied if valid; human
-   comments summarized to the user).
-3. Merge: `gh pr merge {n} -R {repo} --squash --delete-branch` (respect repo
-   merge policy). Verify state `MERGED` and record the merge commit.
-4. Between PRs: pull main, re-check the next PR's `mergeable` (earlier merges
-   can create conflicts), and re-verify contract ordering still holds.
+1. **Same-repo multi-PR batches (batch train preferred):** When landing two or
+   more independent ready PRs into the same repo that ships a batch-train
+   executor (such as `scripts/ci/batch-train.py`), run them through a single
+   train pinned as `{n}@{head_sha}` instead of merging one by one:
+   ```bash
+   python3 scripts/ci/batch-train.py --repo {repo} --prs {n1}@{sha1},{n2}@{sha2}
+   ```
+   For production-on-merge repos that require serialized deploys, pass
+   `--one-at-a-time --deploy-check '<cmd>' --deploy-wait '<cmd>'`.
+2. **Single PR or ordered cross-repo PRs (auto-merge preferred):** Once Step 1
+   review is clean and review threads are resolved:
+   - Check deploy spacing (do not arm a PR into a known failed prod deploy, and
+     do not arm a consumer PR before its producer's deploy is live when the
+     consumer depends on the new contract).
+   - If `allow_auto_merge` is `true` and the ruleset's approval requirement is
+     already satisfied, arm auto-merge immediately instead of waiting past green:
+     ```bash
+     gh pr merge {n} -R {repo} --auto --squash --delete-branch --match-head-commit {head_sha}
+     ```
+   - Watch in the background (`gh pr checks {n} -R {repo} --watch`) until
+     `MERGED` or failure. Fix CI failures at root cause; no skipped or loosened
+     tests.
+   - If `--auto` cannot fire (e.g. disabled or authorized review-only bypass),
+     wait for green checks via a background Monitor, then merge with
+     `gh pr merge {n} -R {repo} --squash --delete-branch --match-head-commit {head_sha}`.
+3. Verify state `MERGED` and record each merge commit. Between ordered PRs,
+   re-check the next PR's `mergeable` state and confirm contract ordering still
+   holds.
 
 ## Step 3: DEPLOY (watch to completion)
 
@@ -127,6 +151,39 @@ For each merged PR, watch its production deploy to a terminal state:
 
 Respect the Step 0 ordering here too: do not start a consumer's deploy until
 its producer's deploy is live, when the consumer needs the new contract.
+
+### Own an infrastructure-only post-merge CI failure
+
+The shipping owner keeps the next action when main CI fails and its automatic
+deploy is skipped. Do not leave an approved change merely "waiting for deploy."
+Under the existing merge/deploy authorization, the same owner may make **one
+failed-jobs-only CI retry** for a documented runner disconnect or other
+confirmed infrastructure interruption:
+
+1. Verify the repository, merged revision, CI run and failed job. Read the
+   failure evidence: an assertion failure, security/policy finding, permission
+   denial, failed approval or unexplained timeout is **not** an infra-only
+   classification. Route those to their existing owner; do not retry them into
+   green or weaken a check.
+2. Immediately before retrying, re-read the run's current attempt/state and
+   check for another owner's recovery, a newer/superseding run or deployment.
+   If one already covers this revision, follow that work instead. If a prior
+   recovery retry failed, route to Infra with the exact evidence; do not loop.
+3. Confirm this is CI, not a publish, release or manual deployment job, and
+   that the existing production authorization covers its normal downstream
+   deploy. A hold or missing authorization stays in force. Do not dispatch a
+   deploy, provision capacity, change credentials or bypass a gate.
+4. Record the exact SHA, run/job, infra evidence and retry owner, then run
+   `gh run rerun {run_id} -R {repo} --failed` once. Record its attempt/result.
+   Follow the ordinary automatic deploy to its terminal exact-revision status,
+   then continue the existing smoke/KPI requirements. A retry succeeding is
+   neither deployment nor acceptance proof.
+
+Use the current project's receipt/journal and existing watch. This needs no
+new desk, monitor or approval when the existing authorization already applies.
+If another owner is actively recovering it, coordinate there rather than
+starting a duplicate attempt. Report a repeated failure with its next owner
+and action, not an indefinite "waiting" state.
 
 ## Step 4: SMOKE (live, end-to-end)
 
@@ -152,7 +209,7 @@ discipline:
 
 1. Scope-lock to the failure; form ranked hypotheses; test one variable at a
    time; 3-strike rule before widening scope.
-2. Fix at root cause, with a regression test (`hq-bugfix-requires-tests`).
+2. Fix at root cause with risk-matched verification (`hq-bugfix-requires-tests`).
 3. Re-enter the pipeline at the earliest affected step: fix → review the fix →
    land it → watch its deploy → re-smoke. Never re-verify less than what the
    fix could have affected.
@@ -179,16 +236,32 @@ discipline:
 
 ## Background Monitors (not sleep loops)
 
-NEVER busy-wait with foreground `sleep` loops. Use the harness's background
-facilities:
+NEVER busy-wait with foreground `sleep` loops. Use the active harness's
+supported waiting and scheduling primitives:
 
-- `gh run watch` / long-poll commands via Bash `run_in_background: true` — the
-  harness re-invokes you when they exit.
-- The `Monitor` tool with an until-condition for waiting on external state.
-- Scheduled tasks / cron workflows for anything beyond the session's horizon.
+- **Claude Code:** `gh run watch` / `gh pr checks --watch` via Bash
+  `run_in_background: true` (harness re-invokes on exit), the `Monitor` tool
+  with an until-condition for external state, `TaskCreate`/`TaskUpdate` for
+  checklist tracking, and `CronCreate`/`CronList` or scheduled GitHub Actions
+  workflows for standing monitors.
+- **Google Antigravity:** `Monitor`, `CronCreate`, `CronList`, `TaskCreate`,
+  and `TaskUpdate` are unavailable. Run `gh pr checks --watch` / `gh run watch`
+  via `run_command` with async backgrounding (`WaitMsBeforeAsync`, which wakes
+  the session automatically on exit), track checklists with `update_steps`, and
+  create standing monitors as scheduled GitHub Actions workflows
+  (`.github/workflows/`). Do not invoke Antigravity's opaque workflow/swarm
+  tools (blocked by HQ's Antigravity hook guard).
+- **Codex CLI and Grok Build:** `Monitor`, `CronCreate`, `CronList`,
+  `TaskCreate`, and `TaskUpdate` are unavailable. Watch CI and deploys with
+  blocking `gh pr checks <n> -R <owner/repo> --watch` or
+  `gh run watch <id> -R <owner/repo>`, track KPI checklists in plain markdown
+  or the session journal, and create standing monitors as scheduled GitHub
+  Actions workflows (`.github/workflows/`).
 
-Multiple independent watches (e.g. two repos' deploys) run as parallel
-background monitors, not serially.
+Multiple independent watches (e.g. two repos' deploys) run in parallel where
+the harness supports background commands, not serially. When `AskUserQuestion`
+is unavailable, use `ask_question` in Antigravity or a concise plain-text
+confirmation prompt in Codex/Grok.
 
 ## Step 7: DOCUMENT (foreground, last — after everything above is green)
 
@@ -239,8 +312,8 @@ Then journal the ship per session-journal discipline.
 ## Rules
 
 - Done criteria are written in Step 0 and never loosened mid-run.
-- Never skip CI, never fake or loosen a test, every bugfix ships a regression
-  test (`hq-no-test-shortcuts`, `hq-bugfix-requires-tests`).
+- Never skip CI, never fake or loosen a test, and match bugfix verification
+  to risk (`hq-no-test-shortcuts`, `hq-bugfix-requires-tests`).
 - Additive-first / defensive-consumer ordering is a hard rule for multi-repo
   ships — both for merge order and deploy order.
 - Merged ≠ deployed ≠ working. Only a live smoke plus healthy KPIs closes the

@@ -2,6 +2,9 @@
 name: import-context
 description: "Bootstrap HQ from prior Claude Code, Codex, Grok, and claude.ai history and on-disk artifacts, with guided import."
 allowed-tools: Read, Write, Edit, Bash, Glob, Grep, AskUserQuestion, Task
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # /import-context — Adopt Prior AI Footprint into HQ
@@ -9,7 +12,7 @@ allowed-tools: Read, Write, Edit, Bash, Glob, Grep, AskUserQuestion, Task
 Hydrate a fresh HQ install from the user's existing AI footprint. Two complementary sources:
 
 1. **Artifacts on disk** — skills, hooks, policies, MCP configs, CLAUDE.md files, knowledge-bearing repos, claude-bearing repos, and prior `/prd` outputs.
-2. **Conversation history** — Claude Code sessions, Codex sessions, Grok sessions, and (via export) claude.ai chat threads. Sub-agents mine sampled threads and **propose** HQ context to bootstrap company setup: candidate companies, knowledge seeds, policies, and projects. Everything is a proposal — nothing lands without an explicit accept.
+2. **Conversation history** — Claude Code sessions, Codex sessions, Grok sessions, Google Antigravity sessions (`~/.gemini/antigravity/`), and (via export) claude.ai chat threads. Sub-agents mine sampled threads and **propose** HQ context to bootstrap company setup: candidate companies, knowledge seeds, policies, and projects. Everything is a proposal — nothing lands without an explicit accept.
 
 Discovers artifacts, infers work ontology from prior plans and conversations, and guides a per-category import — creating missing companies and synthesizing workers on demand.
 
@@ -61,15 +64,13 @@ Parse `$ARGUMENTS`:
 Announce: `Scanning for Claude artifacts… this is read-only and takes ~5s on the default allowlist.`
 
 ```bash
-SCAN_ID="$(date -u +%Y%m%dT%H%M%SZ)"
-SCAN_DIR="workspace/imports/${SCAN_ID}"
-mkdir -p "$SCAN_DIR"
+# Pick a UTC timestamp scan id (e.g. 20261129T120000Z) and pass literal paths:
+mkdir -p workspace/imports/<scan-id>
 
 bash .claude/skills/import-context/scan.sh \
-  --hq-root="$HQ_ROOT" \
-  --output="$SCAN_DIR/report.json" \
-  ${CLAUDE_EXPORT:+--claude-export="$CLAUDE_EXPORT"} \
-  ${SCOPE_FLAGS[@]/#/--scope=}
+  --hq-root=<hq-root> \
+  --output=workspace/imports/<scan-id>/report.json
+# Append --claude-export=<path> and/or --scope=<scope> flags when provided.
 ```
 
 Confirm `report.json` parses as JSON (`jq -e '.categories' "$SCAN_DIR/report.json" >/dev/null`). If not, surface the scanner's stderr and abort.
@@ -88,8 +89,8 @@ Print the contents of `.discovery.errors` and let the user decide whether to con
 **Redact the report** before anything touches user-visible surfaces:
 
 ```bash
-bash .claude/skills/import-context/redact.sh --json-fields "$SCAN_DIR/report.json" > "$SCAN_DIR/report.redacted.json"
-mv "$SCAN_DIR/report.redacted.json" "$SCAN_DIR/report.json"
+bash .claude/skills/import-context/redact.sh --json-fields workspace/imports/<scan-id>/report.json > workspace/imports/<scan-id>/report.redacted.json
+mv workspace/imports/<scan-id>/report.redacted.json workspace/imports/<scan-id>/report.json
 ```
 
 ## Phase 2: Overview
@@ -108,7 +109,7 @@ Scan complete. Found:
   claude_md           {N}
   claude_repos        {N; {K} marked is_knowledge}
   agents              {N}
-  conversations       {N stores: claude-code {a} sessions · codex {b} · grok {c} · claude.ai {d or "no export"}}
+  conversations       {N stores: claude-code {a} sessions · codex {b} · grok {c} · antigravity {e} · claude.ai {d or "no export"}}
 
 Report: workspace/imports/{scan_id}/report.json
 ```
@@ -138,7 +139,7 @@ Skip if `--conversations-only`, or if user chose `Artifacts first` and `--ontolo
 **Build the corpus:**
 
 ```bash
-PLANS_COUNT=$(jq '.categories.plans | length' "$SCAN_DIR/report.json")
+jq '.categories.plans | length' workspace/imports/<scan-id>/report.json
 ```
 
 If `PLANS_COUNT == 0`: print `No plan files found — skipping ontology inference.` and continue to Phase 4.
@@ -175,7 +176,7 @@ If user chose `--ontology-only`: after this phase, print summary and exit with r
 
 ## Phase 3.5: Conversation Mining
 
-Skip if `--no-conversations`, if the user chose `Artifacts first`, or if `categories.conversations` is empty. This phase mines the user's prior AI conversations — across every runtime, not just Claude Code — and turns them into **proposals** for HQ context. It exists to bootstrap company setup: a user with months of Claude/Codex/Grok history should not start HQ from a blank slate.
+Skip if `--no-conversations`, if the user chose `Artifacts first`, or if `categories.conversations` is empty. This phase mines the user's prior AI conversations — across every runtime, not just Claude Code — and turns them into **proposals** for HQ context. It exists to bootstrap company setup: a user with months of Claude/Codex/Grok/Antigravity history should not start HQ from a blank slate.
 
 ### Sources
 
@@ -186,13 +187,16 @@ The scanner reports conversation stores as store-level entries (session counts +
 | `claude-code` | `~/.claude/projects/{project}/*.jsonl` | Claude Code session transcripts, grouped by working directory |
 | `codex` | `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` | Codex CLI session rollouts |
 | `grok` | `~/.grok/sessions/{encoded-cwd}/{session-id}/updates.jsonl` | Grok CLI session transcripts, grouped by working directory |
+| `antigravity` | `~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl` | Google Antigravity conversation transcripts |
 | `claude-ai` | `--claude-export=<path>` (`conversations.json` from a claude.ai data export) | claude.ai chat threads — web, desktop, and mobile |
+
+Always exclude the currently running session from mining when its ID matches `HQ_SESSION_ID`, `CLAUDE_CODE_SESSION_ID`, `CLAUDE_SESSION_ID`, `CODEX_SESSION_ID`, `CODEX_THREAD_ID`, `GROK_SESSION_ID`, or `ANTIGRAVITY_CONVERSATION_ID`.
 
 claude.ai chats have no on-disk store. If `--claude-export` was not supplied, tell the user once how to get one (claude.ai → Settings → Privacy → Export data; the email link contains `conversations.json`) and offer to continue without it. Never scrape a browser session or claude.ai cookies to obtain chat history.
 
 ### Gate (AskUserQuestion, one call)
 
-- `question`: "Mine your conversation history for proposed HQ context? Found: {a} Claude Code sessions, {b} Codex, {c} Grok{, claude.ai export with {d} chats}. Threads are read locally, sampled, and redacted — you approve every proposal before anything is created."
+- `question`: "Mine your conversation history for proposed HQ context? Found: {a} Claude Code sessions, {b} Codex, {c} Grok, {e} Antigravity{, claude.ai export with {d} chats}. Threads are read locally, sampled, and redacted — you approve every proposal before anything is created."
 - `header`: "Conversations"
 - `options`:
   - `Mine all sources` — "Sample recent threads from every store"
@@ -421,7 +425,7 @@ Print the summary path + `git status` diff preview (not commit — user commits)
 - **Registry completeness** — every write to `manifest.yaml` and every new `worker.yaml` fills all required schema fields. No nulls. If a field is unknown, ask. `core/workers/registry.yaml` is a generated artifact — never written directly.
 - **Generic-user safety** — report.json and summary.md substitute literal `$HOME` for `$HOME/` prefixes. Scanner's `sub_home()` enforces this.
 - **Plans are never imported** — they stay at `~/.claude/plans/`. Only feed ontology inference.
-- **Conversations are never imported** — session stores stay where they are (`~/.claude/projects/`, `~/.codex/sessions/`, `~/.grok/`, the export file). Mining reads samples and produces proposals; only accepted proposals materialize as HQ files.
+- **Conversations are never imported** — session stores stay where they are (`~/.claude/projects/`, `~/.codex/sessions/`, `~/.grok/`, `~/.gemini/antigravity/`, the export file). Mining reads samples (excluding the currently running session via `HQ_SESSION_ID`, `CLAUDE_CODE_SESSION_ID`, `CLAUDE_SESSION_ID`, `CODEX_SESSION_ID`, `CODEX_THREAD_ID`, `GROK_SESSION_ID`, and `ANTIGRAVITY_CONVERSATION_ID`) and produces proposals; only accepted proposals materialize as HQ files.
 - **Proposals, not conclusions** — conversation mining output is always a proposal gated by AskUserQuestion. Low-signal inferences are marked as such; the user is the authority on what their history means.
 - **Per-repo prompt** — every claude-bearing repo gets its own prompt. No batch-adopt.
 - **Registration-order discipline (worker synthesis)** — knowledge before worker.yaml. Always.
@@ -430,7 +434,7 @@ Print the summary path + `git status` diff preview (not commit — user commits)
 
 ## Files this skill touches
 
-**Reads:** `companies/manifest.yaml`, `core/workers/registry.yaml`, `workspace/imports/index.json`, user's disk (per scope), conversation stores read-only (`~/.claude/projects/`, `~/.codex/sessions/`, `~/.grok/`, `--claude-export` path).
+**Reads:** `companies/manifest.yaml`, `core/workers/registry.yaml`, `workspace/imports/index.json`, user's disk (per scope), conversation stores read-only (`~/.claude/projects/`, `~/.codex/sessions/`, `~/.grok/`, `~/.gemini/antigravity/`, `--claude-export` path).
 
 **Writes:** `workspace/imports/{scan_id}/` (report, ontology, conversations-{source}, conversation-proposals, summary, synthesized-workers), `workspace/imports/index.json`, `.claude/{commands,skills,hooks,policies,agents}/`, `.claude/settings.json`, plain company directories under `companies/{co}/{knowledge,policies,projects,repos,workers}/`, `companies/manifest.yaml` (with `knowledge` as a plain directory path), `core/workers/public/{id}/worker.yaml` (registry auto-regenerates), `CLAUDE.md` (on user confirm).
 

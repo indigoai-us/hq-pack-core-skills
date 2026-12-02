@@ -2,6 +2,9 @@
 name: checkpoint
 description: Save a lightweight session checkpoint.
 allowed-tools: Write, Bash, Read, Bash(bash core/scripts/checkpoint-recent-auto.sh:*), Bash(bash core/scripts/checkpoint-knowledge-repos.sh:*)
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # /checkpoint - Save Progress
@@ -32,8 +35,14 @@ Save current work state as a thread to survive context loss.
 
 1. **Check for recent auto-checkpoint** (upgrade instead of duplicate)
    ```bash
-   # Newest auto-checkpoint from the last 5 minutes (top level of workspace/threads only, time-bounded)
-   bash core/scripts/checkpoint-recent-auto.sh "$PWD" 5
+   # Newest auto-checkpoint from this session in the last 5 minutes
+   # (top level of workspace/threads only, time-bounded). Resolve the session
+   # id via core/scripts/lib/session-id.sh (covers HQ_SESSION_ID, CLAUDE_*,
+   # CODEX_SESSION_ID, CODEX_THREAD_ID, GROK_SESSION_ID,
+   # ANTIGRAVITY_CONVERSATION_ID, and HQ_FLEET_SESSION_ID) so another
+   # session's file is not upgraded.
+   sid="$(bash -c 'source core/scripts/lib/session-id.sh && session_id_resolve "$1"' _ "$PWD")"
+   bash core/scripts/checkpoint-recent-auto.sh "$PWD" 5 "$sid"
    ```
    If found: upgrade that file in-place (add full fields: `initial_commit`, `commits_made`, `remote_url`, `knowledge_repos`, `worker`, `next_steps`; change `type` to `"checkpoint"`; rename file to remove `-auto-`). Then continue from step 7 (INDEX updates).
 
