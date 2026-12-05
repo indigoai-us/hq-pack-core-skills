@@ -70,6 +70,7 @@ contributes:
     - hq-ship
     - hq-sync
     - hq-whoami
+    - hq-wrapped
     - humanize
     - idea
     - import-claude

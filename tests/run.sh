@@ -393,6 +393,20 @@ missing_display=""
 for f in "${price_skills[@]}"; do grep -qF 'displayText' "$f" || missing_display+="$f "; done
 if [[ -z "$missing_display" ]]; then ok "call-price skills quote the meter's displayText"; else not_ok "call-price skills quote the meter's displayText" "missing in: $missing_display"; fi
 
+# --- hq-wrapped scripts ---------------------------------------------------------
+# Redaction, the deck scanner, company scoping, the Wrapped year, the private
+# output folder and light history, against a fixture HQ root and fake HOME.
+if command -v python3 >/dev/null 2>&1; then
+  capture python3 -I -B "$REPO/tests/hq_wrapped_test.py"
+  if [[ "$RC" -eq 0 ]]; then
+    ok "hq-wrapped: $(grep -Eo '^Ran [0-9]+ tests' <<<"$OUT") pass"
+  else
+    not_ok "hq-wrapped: python tests pass" "$(tail -n 40 <<<"$OUT")"
+  fi
+else
+  not_ok "hq-wrapped: python tests pass" "python3 is not installed"
+fi
+
 echo
 echo "$pass passed, ${#failures[@]} failed"
 if [[ "${#failures[@]}" -gt 0 ]]; then

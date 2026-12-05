@@ -1473,6 +1473,35 @@
       "collisions": []
     },
     {
+      "name": "hq-wrapped",
+      "description": "Build a person's HQ Wrapped: a funny story-mode deck of their year with Claude, Codex, Cursor, Grok and HQ. Triggers: \\\"make my HQ Wrapped\\\", \\\"run hq-wrapped\\\", a teammate asks for your Wrapped.",
+      "scope": "core",
+      "tags": [],
+      "searchTerms": [],
+      "invoke": "/hq-wrapped",
+      "skillUid": null,
+      "group": "other",
+      "source": "skills/hq-wrapped/SKILL.md",
+      "hash": "sha256:598f1276755488bab85032c536fcbe4f0db47737fa98e4eb30221f6c95396c92",
+      "duplicates": {
+        "exact": [],
+        "drifted": [],
+        "near": []
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI and python3. Reads session history on this Mac.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli",
+        "python3"
+      ],
+      "collisions": []
+    },
+    {
       "name": "humanize",
       "description": "Revise human-facing prose to remove AI tells and match the intended voice.",
       "scope": "core",
