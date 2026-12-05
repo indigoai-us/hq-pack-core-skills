@@ -260,7 +260,7 @@ out = dict(
     models=models.most_common(), tokens={m: dict(c) for m, c in tok.items()},
     tools=names(tools, 40), mcp=names(mcp, 25), skills=names(skills, 40), agents=names(agents, 15),
     bash=names(bash, 50), pr_create=pr_create, pr_merge=pr_merge, commits=commits, deploys=deploys, dm_to=dm_to.most_common(25),
-    secrets=secret_names.most_common(60), companies=sorted(((c, len(v)) for c, v in companies.items()), key=lambda kv: -kv[1])[:60],
+    secrets_used=dict(distinct=len(secret_names), uses=sum(secret_names.values())), companies=sorted(((c, len(v)) for c, v in companies.items()), key=lambda kv: -kv[1])[:60],
     repos=sorted(((c, len(v)) for c, v in repos.items()), key=lambda kv: -kv[1])[:40],
     files_written=len(files_written), lines_written=lines_written, ext=ext.most_common(15), queued=queued, webs=dict(webs),
     slash=names(slash, 30), model_switch=names(model_switch, 20),

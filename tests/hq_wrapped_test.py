@@ -310,5 +310,122 @@ class Pipeline(Base):
         self.assertIn("cloud_uid", hq["unavailable"]["chats"])
 
 
+
+class DeployGate(Base):
+    """deploy_deck.py must run the deck scan and only call the deploy script when it is clean."""
+
+    def setUp(self):
+        super().setUp()
+        self.calls = os.path.join(self.tmp, "deploy-calls.txt")
+        stub = os.path.join(self.root, ".claude", "skills", "project-summary", "scripts", "deploy-summary.sh")
+        # Stub deploy script: records its arguments and the files it was handed.
+        write(stub, "#!/bin/bash\n{ echo \"ARGS $2 $3\"; ls \"$1\"; } >> %s\necho LIVE=https://example.test\n" % self.calls)
+        os.chmod(stub, 0o755)
+
+    def deck_dir(self, body, extra=None):
+        d = os.path.join(self.tmp, "decks", "hq-wrapped-alex")
+        shutil.rmtree(d, ignore_errors=True)
+        write(os.path.join(d, "index.html"), "<!doctype html>\n<html><body>\n" + body + "\n</body></html>\n")
+        for name, text in (extra or {}).items():
+            write(os.path.join(d, name), text)
+        return d
+
+    def deployed(self):
+        return os.path.exists(self.calls)
+
+    def test_clean_deck_is_deployed(self):
+        r = self.run_script("deploy_deck.py", self.deck_dir("<div>make it pop</div>"), "hq-wrapped-alex", "acme")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("LIVE=", r.stdout)
+        calls = read(self.calls)
+        self.assertIn("ARGS hq-wrapped-alex acme", calls)
+        self.assertIn("index.html", calls)
+
+    def test_secret_blocks_deploy_and_is_not_printed(self):
+        for name, value in FAKE.items():
+            r = self.run_script("deploy_deck.py", self.deck_dir('<div class="q">' + value + "</div>"), "hq-wrapped-alex", "acme")
+            self.assertEqual(r.returncode, 1, f"{name}: {r.stdout}{r.stderr}")
+            self.assertIn("NOT DEPLOYED", r.stdout, name)
+            self.assertFalse(self.deployed(), f"{name}: deploy script ran")
+            for piece in value.replace("\n", " ").split():
+                if len(piece) >= 8:
+                    self.assertNotIn(piece, r.stdout + r.stderr, f"{name} printed")
+
+    def test_secret_in_a_second_file_blocks_deploy(self):
+        d = self.deck_dir("<div>fine</div>", {"data/cards.json": json.dumps({"q": PASSWORD_LINE})})
+        r = self.run_script("deploy_deck.py", d, "hq-wrapped-alex", "acme")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertFalse(self.deployed())
+
+    def test_other_company_blocks_deploy(self):
+        r = self.run_script("deploy_deck.py", self.deck_dir("<div>Shipped the Globex Industries launch</div>"), "hq-wrapped-alex", "acme")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertFalse(self.deployed())
+
+    def test_unscannable_file_blocks_deploy(self):
+        d = self.deck_dir("<div>fine</div>", {"notes.xml": "<x>hidden</x>"})
+        r = self.run_script("deploy_deck.py", d, "hq-wrapped-alex", "acme")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("notes.xml", r.stdout)
+        self.assertFalse(self.deployed())
+
+    def test_fonts_are_allowed(self):
+        d = self.deck_dir("<div>fine</div>")
+        os.makedirs(os.path.join(d, "fonts"))
+        with open(os.path.join(d, "fonts", "f.woff2"), "wb") as f:
+            f.write(b"wOF2" + bytes(range(32)))
+        r = self.run_script("deploy_deck.py", d, "hq-wrapped-alex", "acme")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_text_renamed_as_image_blocks_deploy(self):
+        d = self.deck_dir("<div>fine</div>", {"leak.png": PASSWORD_LINE})
+        r = self.run_script("deploy_deck.py", d, "hq-wrapped-alex", "acme")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("leak.png", r.stdout)
+        self.assertFalse(self.deployed())
+
+    def test_symlink_blocks_deploy(self):
+        d = self.deck_dir("<div>fine</div>")
+        outside = os.path.join(self.tmp, "outside.html")
+        write(outside, "<div>" + PASSWORD_LINE + "</div>")
+        os.symlink(outside, os.path.join(d, "linked.html"))
+        r = self.run_script("deploy_deck.py", d, "hq-wrapped-alex", "acme")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("linked.html", r.stdout)
+        self.assertFalse(self.deployed())
+
+    def test_other_company_target_is_refused(self):
+        # Bound to acme, asked to deploy into another company's org: refused before anything else.
+        r = self.run_script("deploy_deck.py", self.deck_dir("<div>fine</div>"), "hq-wrapped-alex", "nouid-co")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("bound company", r.stderr)
+        self.assertFalse(self.deployed())
+
+    def test_bad_inputs_stop_before_deploy(self):
+        d = self.deck_dir("<div>fine</div>")
+        for args in ((d, "hq-wrapped-alex", "not-a-company"), (d, "Bad App!", "acme"),
+                     (os.path.join(self.tmp, "nope"), "hq-wrapped-alex", "acme"), (d, "hq-wrapped-alex")):
+            r = self.run_script("deploy_deck.py", *args)
+            self.assertEqual(r.returncode, 2, f"{args}: {r.stdout}{r.stderr}")
+        self.assertFalse(self.deployed())
+
+
+class OutputFolder(Base):
+    def test_existing_foreign_folder_is_refused(self):
+        foreign = os.path.join(self.tmp, "someone-elses")
+        write(os.path.join(foreign, "keep.txt"), "do not touch")
+        os.chmod(foreign, 0o755)
+        r = self.run_script("stats.py", WRAPPED_OUT=foreign)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("not made by hq-wrapped", r.stdout + r.stderr)
+        self.assertEqual(stat.S_IMODE(os.stat(foreign).st_mode), 0o755)
+
+    def test_mine_has_no_key_names(self):
+        r = self.run_script("mine.py")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        mine = json.loads(read(os.path.join(self.root, "workspace", "hq-wrapped", "acme", "mine.json")))
+        self.assertNotIn("secrets", mine)
+        self.assertEqual(set(mine["secrets_used"]), {"distinct", "uses"})
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
