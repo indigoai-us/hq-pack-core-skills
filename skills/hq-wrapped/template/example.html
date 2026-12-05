@@ -295,7 +295,7 @@ add({ theme: "yellow", cls: "c-tcg", dur: 14, label: "Fig. 2 · Collectible", ca
 /* 03 total sessions --------------------------------------------------- */
 (() => {
   const TOTAL = 321, FRESH = 32;
-  const R = () => { let s = 12345; return () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648; };
+  const R = () => { let s = 12345; return () => (s = (Math.imul(s, 0x41C64E6D) + 0x3039) >>> 1 & 0x7FFFFFFF) / 0x80000000; };
   const r = R(), pick = new Set(); while (pick.size < FRESH) pick.add(Math.floor(r() * TOTAL));
   const cols = 30, sz = 30.4;
   const cells = Array.from({ length: TOTAL }, (_, k) => {

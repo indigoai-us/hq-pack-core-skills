@@ -1,6 +1,6 @@
 """Write this person's team card: aggregate numbers only, no prompts or quotes.
 It feeds the company-wide Wrapped. Usage:
-  WRAPPED_OUT=/tmp/hq-wrapped python3 -I team_card.py --name "First Last" --email you@company.com [--persona "Title"] [--persona-line "one line"]
+  WRAPPED_OUT=/tmp/hq-wrapped python3 -I team_card.py --name "First Last" --email <your email> [--persona "Title"] [--persona-line "one line"]
 Writes $WRAPPED_OUT/team-card.json and prints it so the owner can approve it before it is shared."""
 import argparse, json, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
