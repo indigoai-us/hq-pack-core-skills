@@ -20,7 +20,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import scan_deck  # noqa: E402
 import sources  # noqa: E402
 
-BINARY_OK = (".woff2", ".woff", ".ttf", ".otf", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico")
+# Binary types the deck may carry, with the file signature each must start with.
+MAGIC = {
+    ".woff2": (b"wOF2",), ".woff": (b"wOFF",), ".ttf": (b"\x00\x01\x00\x00", b"true"), ".otf": (b"OTTO",),
+    ".png": (b"\x89PNG\r\n\x1a\n",), ".jpg": (b"\xff\xd8\xff",), ".jpeg": (b"\xff\xd8\xff",),
+    ".gif": (b"GIF87a", b"GIF89a"), ".webp": (b"RIFF",), ".ico": (b"\x00\x00\x01\x00",),
+}
 APP = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
 DEPLOY = os.path.join(".claude", "skills", "project-summary", "scripts", "deploy-summary.sh")
 
@@ -30,13 +35,29 @@ def fail(msg, code=2):
     return code
 
 
+def _binary_ok(path, ext):
+    try:
+        with open(path, "rb") as f:
+            head = f.read(16)
+    except OSError:
+        return False
+    return any(head.startswith(sig) for sig in MAGIC[ext])
+
+
 def unscannable(folder):
+    """Files the scan cannot check: hidden files, symlinks, unknown types, and
+    binary files whose contents do not match their extension."""
     bad = []
-    for d, _, names in os.walk(folder):
-        for n in names:
+    for d, dirs, names in os.walk(folder):
+        for n in dirs + names:
+            p = os.path.join(d, n)
+            rel = os.path.relpath(p, folder)
             low = n.lower()
-            if not low.endswith(scan_deck.TEXT_EXT + BINARY_OK) or low.startswith("."):
-                bad.append(os.path.relpath(os.path.join(d, n), folder))
+            ext = os.path.splitext(low)[1]
+            if os.path.islink(p) or low.startswith("."):
+                bad.append(rel)
+            elif n in names and not low.endswith(scan_deck.TEXT_EXT) and not (ext in MAGIC and _binary_ok(p, ext)):
+                bad.append(rel)
     return sorted(bad)
 
 
@@ -50,11 +71,21 @@ def main(argv):
         return fail("app name must be lowercase letters, digits and dashes")
     if company not in sources.MANIFEST:
         return fail(f"company {company!r} is not in companies/manifest.yaml")
+    if company != sources.COMPANY:
+        # The scan's other-company filter is built for the bound company, so a deck
+        # may only deploy into that company's org.
+        return fail(f"company {company!r} is not the bound company {sources.COMPANY!r}; bind the session to it first")
     root = sources.ROOT
     script = os.path.join(root or "", DEPLOY)
     if not root or not os.path.isfile(script):
         return fail(f"cannot find {DEPLOY} under the HQ root")
 
+    bad = unscannable(deck)
+    if bad:
+        for b in bad:
+            print(f"{b}: file the scan cannot check (symlink, hidden, unknown type, or contents that do not match the name)")
+        print(f"deploy_deck: NOT DEPLOYED, {len(bad)} file(s) the scan cannot check. Remove them and try again.")
+        return 1
     stage = tempfile.mkdtemp(prefix="hq-wrapped-deploy-")
     os.chmod(stage, 0o700)
     try:
@@ -63,7 +94,7 @@ def main(argv):
         bad = unscannable(copy)
         if bad:
             for b in bad:
-                print(f"{b}: file type the scan cannot check")
+                print(f"{b}: file the scan cannot check")
             print(f"deploy_deck: NOT DEPLOYED, {len(bad)} file(s) the scan cannot check. Remove them and try again.")
             return 1
         code = scan_deck.main(["scan_deck.py", copy])

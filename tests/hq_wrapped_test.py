@@ -371,9 +371,35 @@ class DeployGate(Base):
 
     def test_fonts_are_allowed(self):
         d = self.deck_dir("<div>fine</div>")
-        write(os.path.join(d, "fonts", "f.woff2"), "\x00\x01", mode="w")
+        os.makedirs(os.path.join(d, "fonts"))
+        with open(os.path.join(d, "fonts", "f.woff2"), "wb") as f:
+            f.write(b"wOF2" + bytes(range(32)))
         r = self.run_script("deploy_deck.py", d, "hq-wrapped-alex", "acme")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_text_renamed_as_image_blocks_deploy(self):
+        d = self.deck_dir("<div>fine</div>", {"leak.png": PASSWORD_LINE})
+        r = self.run_script("deploy_deck.py", d, "hq-wrapped-alex", "acme")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("leak.png", r.stdout)
+        self.assertFalse(self.deployed())
+
+    def test_symlink_blocks_deploy(self):
+        d = self.deck_dir("<div>fine</div>")
+        outside = os.path.join(self.tmp, "outside.html")
+        write(outside, "<div>" + PASSWORD_LINE + "</div>")
+        os.symlink(outside, os.path.join(d, "linked.html"))
+        r = self.run_script("deploy_deck.py", d, "hq-wrapped-alex", "acme")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("linked.html", r.stdout)
+        self.assertFalse(self.deployed())
+
+    def test_other_company_target_is_refused(self):
+        # Bound to acme, asked to deploy into another company's org: refused before anything else.
+        r = self.run_script("deploy_deck.py", self.deck_dir("<div>fine</div>"), "hq-wrapped-alex", "nouid-co")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("bound company", r.stderr)
+        self.assertFalse(self.deployed())
 
     def test_bad_inputs_stop_before_deploy(self):
         d = self.deck_dir("<div>fine</div>")
@@ -382,6 +408,24 @@ class DeployGate(Base):
             r = self.run_script("deploy_deck.py", *args)
             self.assertEqual(r.returncode, 2, f"{args}: {r.stdout}{r.stderr}")
         self.assertFalse(self.deployed())
+
+
+class OutputFolder(Base):
+    def test_existing_foreign_folder_is_refused(self):
+        foreign = os.path.join(self.tmp, "someone-elses")
+        write(os.path.join(foreign, "keep.txt"), "do not touch")
+        os.chmod(foreign, 0o755)
+        r = self.run_script("stats.py", WRAPPED_OUT=foreign)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("not made by hq-wrapped", r.stdout + r.stderr)
+        self.assertEqual(stat.S_IMODE(os.stat(foreign).st_mode), 0o755)
+
+    def test_mine_has_no_key_names(self):
+        r = self.run_script("mine.py")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        mine = json.loads(read(os.path.join(self.root, "workspace", "hq-wrapped", "acme", "mine.json")))
+        self.assertNotIn("secrets", mine)
+        self.assertEqual(set(mine["secrets_used"]), {"distinct", "uses"})
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

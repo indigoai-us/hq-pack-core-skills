@@ -227,8 +227,11 @@ def out_dir():
         parent = os.path.join(ROOT, "workspace", "hq-wrapped")
         os.makedirs(parent, mode=0o700, exist_ok=True)
         os.chmod(parent, 0o700)
+    if os.environ.get("WRAPPED_OUT") and os.path.isdir(d) and os.listdir(d) and not os.path.exists(os.path.join(d, ".hq-wrapped")):
+        raise SystemExit(f"WRAPPED_OUT {d} already exists and was not made by hq-wrapped; pick an empty or new folder")
     os.makedirs(d, mode=0o700, exist_ok=True)
     os.chmod(d, 0o700)
+    open(os.path.join(d, ".hq-wrapped"), "a").close()
     return d
 
 
