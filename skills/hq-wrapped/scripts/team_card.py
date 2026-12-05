@@ -1,8 +1,11 @@
 """Write this person's team card: aggregate numbers only, no prompts or quotes.
 It feeds the company-wide Wrapped. Usage:
-  WRAPPED_OUT=/tmp/hq-wrapped python3 -I team_card.py --name "First Last" --email <your email> [--persona "Title"] [--persona-line "one line"]
-Writes $WRAPPED_OUT/team-card.json and prints it so the owner can approve it before it is shared."""
+  python3 -I team_card.py --name "First Last" --email <your email> [--persona "Title"] [--persona-line "one line"]
+Reads and writes $WRAPPED_OUT (default <hq-root>/workspace/hq-wrapped/<company>/). Writes team-card.json and
+prints it so the owner can approve it before it is shared. Text fields are plain text: markup characters are
+removed, and the deck must still insert them with esc() (see template/example.html)."""
 import argparse, json, os, re, sys
+sys.dont_write_bytecode = True  # keep the installed pack free of __pycache__
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sources
 
@@ -10,11 +13,16 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--name", required=True); ap.add_argument("--email", required=True)
 ap.add_argument("--persona", default=""); ap.add_argument("--persona-line", default="")
 a = ap.parse_args()
-OUT = os.environ.get("WRAPPED_OUT", "/tmp/hq-wrapped")
+OUT = sources.out_dir()
 m = json.load(open(OUT + "/mine.json")); v = json.load(open(OUT + "/voice.json")); st = json.load(open(OUT + "/stats.json"))
 
 def clean(pairs, n):
-    return [[k, c] for k, c in pairs if not sources.mentions_other_company(str(k))][:n]
+    return [[sources.redact(str(k)), c] for k, c in pairs if not sources.mentions_other_company(str(k))][:n]
+
+
+def plain(s, n=120):
+    """Plain text for a shared card: no markup characters or control characters, length capped."""
+    return re.sub(r"[<>\x00-\x1f\x7f]", "", sources.redact(str(s or "")))[:n].strip()
 
 tok = m.get("tokens") or {}
 total_tokens = 0
@@ -24,8 +32,8 @@ for per_model in tok.values():
     elif isinstance(per_model, (int, float)):
         total_tokens += per_model
 card = dict(
-    version=1, company=sources.COMPANY, name=a.name, email=a.email.lower(),
-    persona=a.persona, persona_line=a.persona_line,
+    version=1, company=sources.COMPANY, name=plain(a.name, 80), email=a.email.lower().strip(),
+    persona=plain(a.persona, 80), persona_line=plain(a.persona_line, 200),
     sessions=st.get("total"), tools=st.get("tools"), first=st.get("first"), months=st.get("months"),
     active_days=st.get("active_days"), streak=st.get("streak"), busiest=st.get("busiest"), late_night=st.get("late_night"),
     top_hours=st.get("top_hours"), weekday=st.get("weekday"), daily=st.get("daily"), subagents=st.get("subagents"),

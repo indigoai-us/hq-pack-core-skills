@@ -1,11 +1,15 @@
-"""Deep pass over every interactive session: tools, models, tokens, timing, behavior, plus a redacted prompt dump."""
+"""Deep pass over every interactive session: tools, models, tokens, timing, behavior, plus a redacted prompt dump.
+
+Totals count every kept session. Quote outputs (prompts.tsv, money, titles, top_by_*, dm_to, repos) only use
+sessions whose scope is "company" (see sources.py), and every prompt- or title-derived string goes through
+sources.redact() before it is written."""
 import json, os, glob, re, collections, datetime as dt, sys, statistics
 
 HOME = os.path.expanduser("~")
+sys.dont_write_bytecode = True  # keep the installed pack free of __pycache__
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sources
-OUTDIR = os.environ.get("WRAPPED_OUT", "/tmp/hq-wrapped")
-os.makedirs(OUTDIR, exist_ok=True)
+OUTDIR = sources.out_dir()
 SKIP = ("-private-tmp", "-private-var", "hqbench")
 tz = dt.datetime.now().astimezone().tzinfo
 C = collections.Counter
@@ -16,13 +20,7 @@ def ts(s):
     except Exception:
         return None
 
-REDACT = [re.compile(p) for p in (
-    r"xox[a-z]?[.-][\w.-]{10,}", r"xapp-[\w-]{10,}", r"sk-[\w-]{16,}", r"eyJ[\w-]{15,}\.[\w.-]+", r"AKIA[0-9A-Z]{16}",
-    r"gh[pousr]_[A-Za-z0-9]{20,}", r"\b[A-Fa-f0-9]{32,}\b", r"\b[A-Za-z0-9+/_-]{48,}={0,2}")]
-def red(s):
-    for rx in REDACT:
-        s = rx.sub("[REDACTED]", s)
-    return s
+red = sources.redact
 
 def blocks(content, kind):
     if isinstance(content, list):
@@ -58,7 +56,7 @@ for d in sources.claude_project_dirs():
     if any(s in base for s in SKIP) or base == "-":
         continue
     for p in sources.claude_files(d):
-        S = dict(id=os.path.basename(p)[:8], prompts=[], times=[], title=None, entry=None, tools=C(), models=C(), tok=collections.defaultdict(C),
+        S = dict(id=os.path.basename(p)[:8], quote=sources.quotable(p), prompts=[], times=[], title=None, entry=None, tools=C(), models=C(), tok=collections.defaultdict(C),
                  mcp=C(), skills=C(), agents=C(), bash=[], comp=set(), repo=set(), proj=set(), files=set(), lines=0, ext=C(), queued=0, lat=[], slash=[], webs=C())
         last_asst = None
         with open(p, errors="ignore") as f:
@@ -136,7 +134,7 @@ for S in sessions:
     models.update(S["models"]); tools.update(S["tools"]); mcp.update(S["mcp"]); skills.update(S["skills"]); agents.update(S["agents"])
     for mod, c in S["tok"].items(): tok[mod].update(c)
     for c in S["comp"]: companies[c].add(S["id"])
-    for r in S["repo"]: repos[r].add(S["id"])
+    for r in sources.company_repos(S["repo"]): repos[r].add(S["id"])
     for pr in S["proj"]: project_sessions[pr].add(S["id"])
     files_written |= S["files"]; lines_written += S["lines"]; ext.update(S["ext"]); queued += S["queued"]; lat += S["lat"]; webs.update(S["webs"])
     for name, args in S["slash"]:
@@ -161,7 +159,7 @@ for S in sessions:
         for pm in re.finditer(r"hq integrations (?:call|tools|run)[^;&|]*?--provider[ =]([\w.-]+)", cmd):
             hq_integrations[re.sub(r"^remote-(mcp-)?|-[0-9a-f]{16,}$", "", pm.group(1).lower()).replace("-dev", "").replace("-to", "")] += 1
         mm = re.search(r"\bhq dm (?:send )?[\"']?([\w@.#-]+)", cmd)
-        if mm: dm_to[mm.group(1).lower()] += 1
+        if mm and S["quote"] and not sources.mentions_other_company(mm.group(1)): dm_to[mm.group(1).lower().split("@")[0]] += 1  # recipient name only, no email address
         if re.search(r"hq (secrets|run)\b", cmd):
             for nm in set(SECRET.findall(cmd)):
                 if nm not in ("HQ_ROOT", "AWS_PROFILE", "HOME", "PATH", "TMPDIR"): secret_names[nm] += 1
@@ -172,7 +170,7 @@ for S in sessions:
         low = s.lower()
         for a in ADJ:
             adj[a] += len(re.findall(r"\b" + a + r"\b", low))
-        if re.match(r"^(yes|yep|yeah|ok|go|do it|ship it)[,. !]", low + " ") and len(s) < 40:
+        if S["quote"] and re.match(r"^(yes|yep|yeah|ok|go|do it|ship it)[,. !]", low + " ") and len(s) < 40:
             yes[low.rstrip(".!")] += 1
         for g in MONEY.finditer(s):
             num, unit = (g.group(1), g.group(2)) if g.group(1) else (g.group(3), g.group(4))
@@ -180,8 +178,10 @@ for S in sessions:
                 val = float(num.replace(",", "")) * {"k": 1e3, "m": 1e6, "b": 1e9}.get((unit or "").lower(), 1)
             except ValueError:
                 continue
-            if 100 <= val <= 5e10: money.append((val, s[max(0, g.start() - 60):g.end() + 40].replace("\n", " "), str(day)))
-        dump.append((t, S["id"], S["title"] or "", red(s.replace("\n", " ⏎ "))[:600]))
+            ctx = s[max(0, g.start() - 60):g.end() + 40].replace("\n", " ")
+            if 100 <= val <= 5e10 and S["quote"] and not sources.mentions_other_company(ctx): money.append((val, red(ctx), str(day)))
+        if S["quote"]:
+            dump.append((t, S["id"], red(S["title"] or ""), red(s.replace("\n", " ⏎ "))[:600]))
 
 # codex prompts into the dump
 cx = 0
@@ -209,9 +209,10 @@ for p in sources.codex_files():
                 t = ts(o.get("timestamp", ""))
                 for c in pl.get("content") or []:
                     tx = ((c or {}).get("text") or "").strip()
-                    if tx and t and not tx.startswith(("<", "#")) and not sources.is_system_text(tx) and len(tx) < 4000:
-                        dump.append((t, sid, "codex", red(tx.replace("\n", " ⏎ "))[:600])); cx += 1
-                        if t.year == sources.YEAR: typed += 1
+                    if tx and t and t.year == sources.YEAR and not tx.startswith(("<", "#")) and not sources.is_system_text(tx) and len(tx) < 4000:
+                        typed += 1; cx += 1
+                        if sources.quotable(p):
+                            dump.append((t, sid, "codex", red(tx.replace("\n", " ⏎ "))[:600]))
     # Only sessions with a typed prompt in the Wrapped year count, same rule as Claude sessions.
     if typed:
         for pr in cx_proj: project_sessions[pr].add(sid)
@@ -233,42 +234,51 @@ for o in other_ais.other_sessions():
     if o["tokens"] and o["model"]:
         tok[o["model"]]["input_tokens"] += o["tokens"]
         models[o["model"]] += 1
-    for t, tx in o["prompts"]:
+    for t, tx in (o["prompts"] if o.get("scope") == "company" else []):
         dump.append((t, o["sid"], o["tool"].lower(), red(tx.replace("\n", " ⏎ "))[:600]))
-dump = [r for r in dump if not sources.mentions_other_company(r[3])]
+dump = [r for r in dump if not sources.mentions_other_company(r[3]) and not sources.mentions_other_company(r[2])]
 dump.sort(key=lambda r: r[0])
 with open(OUTDIR + "/prompts.tsv", "w") as f:
     for t, sid, title, s in dump:
-        f.write(f"{t:%m-%d %a %H:%M}\t{sid}\t{title[:50]}\t{s}\n")
+        f.write(f"{t:%Y-%m-%d %a %H:%M}\t{sid}\t{title[:50]}\t{s}\n")
 
 def dur(S):
     ts_ = sorted(S["times"]); return (ts_[-1] - ts_[0]).total_seconds() / 3600 if ts_ else 0
-by_prompts = sorted(sessions, key=lambda S: -len(S["prompts"]))[:8]
-by_tools = sorted(sessions, key=lambda S: -sum(S["tools"].values()))[:5]
+quoted = [S for S in sessions if S["quote"] and not sources.mentions_other_company((S["title"] or "") + " " + S["prompts"][0][1][:120])]
+by_prompts = sorted(quoted, key=lambda S: -len(S["prompts"]))[:8]
+by_tools = sorted(quoted, key=lambda S: -sum(S["tools"].values()))[:5]
+med = lambda xs: statistics.median(xs) if xs else None
+
+
+def names(counter, n):
+    """Top n (name, count) pairs, redacted, without names of other companies."""
+    return [(red(str(k)), c) for k, c in counter.most_common() if not sources.mentions_other_company(str(k))][:n]
 spans = {d: (day_last[d] - day_first[d]).total_seconds() / 3600 for d in day_first}
 mins = lambda t: t.hour * 60 + t.minute
 out = dict(
     sessions=len(sessions), prompts=sum(len(S["prompts"]) for S in sessions), codex_prompts=cx, types=types.most_common(20),
     models=models.most_common(), tokens={m: dict(c) for m, c in tok.items()},
-    tools=tools.most_common(40), mcp=mcp.most_common(25), skills=skills.most_common(40), agents=agents.most_common(15),
-    bash=bash.most_common(50), pr_create=pr_create, pr_merge=pr_merge, commits=commits, deploys=deploys, dm_to=dm_to.most_common(25),
+    tools=names(tools, 40), mcp=names(mcp, 25), skills=names(skills, 40), agents=names(agents, 15),
+    bash=names(bash, 50), pr_create=pr_create, pr_merge=pr_merge, commits=commits, deploys=deploys, dm_to=dm_to.most_common(25),
     secrets=secret_names.most_common(60), companies=sorted(((c, len(v)) for c, v in companies.items()), key=lambda kv: -kv[1])[:60],
     repos=sorted(((c, len(v)) for c, v in repos.items()), key=lambda kv: -kv[1])[:40],
     files_written=len(files_written), lines_written=lines_written, ext=ext.most_common(15), queued=queued, webs=dict(webs),
-    slash=slash.most_common(30), model_switch=model_switch.most_common(20),
+    slash=names(slash, 30), model_switch=names(model_switch, 20),
     latency=dict(n=len(lat), median=statistics.median(lat) if lat else 0, p25=statistics.quantiles(lat, n=4)[0] if len(lat) > 4 else 0,
                  under10=sum(1 for x in lat if x < 10), under30=sum(1 for x in lat if x < 30), over600=sum(1 for x in lat if x > 600)),
-    yes=yes.most_common(40), adj=adj.most_common(),
+    yes=names(yes, 40), adj=adj.most_common(),
     money=sorted(money, key=lambda m: -m[0])[:40],
-    day_start_median=statistics.median(mins(t) for t in day_first.values()), day_end_median=statistics.median(mins(t) for t in day_last.values()),
+    day_start_median=med([mins(t) for t in day_first.values()]), day_end_median=med([mins(t) for t in day_last.values()]),
     longest_days=sorted(((str(d), round(h, 1), day_msgs[d]) for d, h in spans.items()), key=lambda r: -r[1])[:6],
     busiest_msg_days=[(str(d), n) for d, n in day_msgs.most_common(6)],
     swear_days=[(str(d), n) for d, n in day_swear.most_common(8) if n], praise_days=[(str(d), n) for d, n in day_praise.most_common(8)],
     mood={str(d): [day_praise[d], day_swear[d], day_msgs[d]] for d in sorted(day_msgs)},
-    top_by_prompts=[(S["id"], S["title"], len(S["prompts"]), round(dur(S), 1), str(S["prompts"][0][0].date()), S["prompts"][0][1][:120]) for S in by_prompts],
-    top_by_tools=[(S["id"], S["title"], sum(S["tools"].values()), str(S["prompts"][0][0].date()), S["prompts"][0][1][:120]) for S in by_tools],
+    top_by_prompts=[(S["id"], red(S["title"]), len(S["prompts"]), round(dur(S), 1), str(S["prompts"][0][0].date()), red(S["prompts"][0][1][:120])) for S in by_prompts],
+    top_by_tools=[(S["id"], red(S["title"]), sum(S["tools"].values()), str(S["prompts"][0][0].date()), red(S["prompts"][0][1][:120])) for S in by_tools],
     titled=sum(1 for S in sessions if S["title"]),
-    titles=[(str(S["prompts"][0][0].date()), S["title"]) for S in sorted(sessions, key=lambda S: S["prompts"][0][0]) if S["title"]],
+    titles=[(str(S["prompts"][0][0].date()), red(S["title"])) for S in sorted(quoted, key=lambda S: S["prompts"][0][0])
+            if S["title"] and not sources.mentions_other_company(S["title"])],
+    quoted_sessions=len(quoted),
     one_prompt_sessions=sum(1 for S in sessions if len(S["prompts"]) == 1),
 )
 out['companies'] = [(c, n) for c, n in out.get('companies', []) if c == sources.COMPANY]
@@ -280,7 +290,7 @@ proj = {k: v for k, v in project_sessions.items()
 out['projects'] = dict(
     total=len(proj),
     returned=sum(1 for v in proj.values() if len(v) >= 2),
-    top=sorted(((k, len(v)) for k, v in proj.items()), key=lambda kv: -kv[1])[:15],
+    top=sorted(((red(k), len(v)) for k, v in proj.items()), key=lambda kv: -kv[1])[:15],
     rule="distinct companies/<company>/projects/<name> folders worked in (cwd, tool inputs) across sessions with a typed prompt in %d; returned = worked in 2+ sessions" % sources.YEAR)
 out['codex_tokens'] = codex_tok
 out['total_tokens'] = sum(sum(c.values()) for c in tok.values())

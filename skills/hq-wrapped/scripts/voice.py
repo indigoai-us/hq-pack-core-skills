@@ -1,10 +1,13 @@
+"""Words, swears, please/thanks and openers. Writes voice.json, allwords.json, spicy.json and sample.txt.
+Counts use every kept prompt in the Wrapped year. Quote outputs (spicy.json, sample.txt, longest_head) only use
+sessions whose scope is "company" and are redacted."""
 import json, os, glob, re, collections, datetime as dt, sys
 
 HOME = os.path.expanduser("~")
+sys.dont_write_bytecode = True  # keep the installed pack free of __pycache__
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sources
-OUTDIR = os.environ.get("WRAPPED_OUT", "/tmp/hq-wrapped")
-os.makedirs(OUTDIR, exist_ok=True)
+OUTDIR = sources.out_dir()
 SKIP = ("-private-tmp", "-private-var", "hqbench")
 tz = dt.datetime.now().astimezone().tzinfo
 
@@ -24,7 +27,7 @@ def texts(content):
                 out.append(c.get("text", ""))
     return out
 
-msgs = []          # (time, text) of the user's own prompts
+msgs = []          # (time, text, quotable) of the user's own prompts
 asst = collections.Counter()
 images = 0
 interrupts = 0
@@ -81,7 +84,8 @@ for d in sources.claude_project_dirs():
         first_prompts[first] += 1
         if first_prompts[first] > 3:
             continue
-        msgs += [(t, s) for t, s in local if t and t.year == sources.YEAR]
+        q = sources.quotable(p)
+        msgs += [(t, s, q) for t, s in local if t and t.year == sources.YEAR]
         asst.update(a_local); images += img_local; interrupts += int_local
 
 
@@ -105,18 +109,22 @@ for p in sources.codex_files():
     first_prompts[first] += 1
     if first_prompts[first] > 3:
         continue
-    msgs += [(t, s) for t, s in local if t.year == sources.YEAR]
+    q = sources.quotable(p)
+    msgs += [(t, s, q) for t, s in local if t.year == sources.YEAR]
 
 import other_ais
 for o in other_ais.other_sessions():
-    msgs += [(t, s) for t, s in o["prompts"] if t.year == sources.YEAR]
+    msgs += [(t, s, o.get("scope") == "company") for t, s in o["prompts"] if t.year == sources.YEAR]
 
-msgs = [(t, s) for t, s in msgs if not sources.mentions_other_company(s)]
+# Redact first, so no secret can surface as a top word, typo, opener or quote.
+msgs = [(t, sources.redact(s), q) for t, s, q in msgs if not sources.mentions_other_company(s)]
+quotes = [(t, s) for t, s, q in msgs if q]
+msgs = [(t, s) for t, s, q in msgs]
 
 STOP = set("""a an the and or but if then so to of in on at for with from by is are was were be been it its this that these those i you we he she they me my your our us them
 do does did done can could would should will just not no yes ok okay what how why when where which who there here have has had get got go make
 all any some more also than as about up out into over like too very really now still only one two its it's i'm im dont don't can't cant isnt
-let let's lets see want need use using used please thanks thank""".split())
+let let's lets see want need use using used please thanks thank redacted""".split())
 
 words = collections.Counter()
 lower_start = 0; qmarks = 0; nopunct = 0; plz = 0; thx = 0; swears = collections.Counter()
@@ -162,23 +170,28 @@ typos = [(x, n) for x, n in words.most_common(4000) if n >= 2 and not known(x) a
 lengths.sort()
 n = len(msgs)
 short = [s for _, s in msgs if 0 < len(s.split()) <= 3]
-longest = max(msgs, key=lambda m: len(m[1].split()))
+longest = max(msgs, key=lambda m: len(m[1].split())) if msgs else None
+longest_q = max(quotes, key=lambda m: len(m[1].split())) if quotes else None
 out = dict(
     prompts=n, median_words=lengths[n // 2] if n else 0, short_pct=round(100 * len(short) / max(1, n)),
     lower_start_pct=round(100 * lower_start / max(1, n)), q_pct=round(100 * qmarks / max(1, n)),
     nopunct_pct=round(100 * nopunct / max(1, n)), please=plz, thanks=thx, swears=swears.most_common(),
     status_checks=status, corrections=correct, interrupts=interrupts, images=images,
-    asst=dict(asst), longest_words=len(longest[1].split()), longest_date=str(longest[0].date()),
-    longest_head=longest[1][:160], words=words.most_common(60), openers=openers.most_common(25),
+    asst=dict(asst), longest_words=len(longest[1].split()) if longest else 0,
+    longest_date=str(longest[0].date()) if longest else None,
+    longest_quoted_words=len(longest_q[1].split()) if longest_q else 0,
+    longest_quoted_date=str(longest_q[0].date()) if longest_q else None,
+    longest_head=sources.redact(longest_q[1][:160]) if longest_q else None, words=words.most_common(60), openers=openers.most_common(25),
     typos=typos[:60], hours=sorted(hour.items()),
 )
 json.dump(out, open(OUTDIR + "/voice.json", "w"), indent=1, default=str)
 json.dump(dict(words), open(OUTDIR + "/allwords.json", "w"))
-spicy = [(str(t.date()), s[:200]) for t, s in msgs if (SWEAR.search(s) or re.search(r"\b(lol|haha|lmao|omg|wow|insane|amazing|love)\b", s, re.I)) and len(s) < 220]
+spicy = [(str(t.date()), sources.redact(s[:200])) for t, s in quotes if (SWEAR.search(s) or re.search(r"\b(lol|haha|lmao|omg|wow|insane|amazing|love)\b", s, re.I)) and len(s) < 220]
 json.dump(spicy, open(OUTDIR + "/spicy.json", "w"), indent=0)
 # a sample of prompts for the personality read
 import random
 random.seed(7)
-sample = random.sample([s for _, s in msgs if 4 <= len(s.split()) <= 40], min(150, n))
-open(OUTDIR + "/sample.txt", "w").write("\n".join(s.replace("\n", " ")[:220] for s in sample))
+pool = [s for _, s in quotes if 4 <= len(s.split()) <= 40]
+sample = random.sample(pool, min(150, len(pool)))
+open(OUTDIR + "/sample.txt", "w").write("\n".join(sources.redact(s.replace("\n", " ")[:220]) for s in sample))
 print("ok", n)

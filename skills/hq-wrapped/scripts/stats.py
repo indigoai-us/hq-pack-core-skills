@@ -1,10 +1,13 @@
+"""Sessions, months, streaks, busiest day and tools. Writes $WRAPPED_OUT/stats.json.
+Counts use every kept session in the Wrapped year; phrases (quotes) only use sessions
+whose scope is "company" and are redacted."""
 import json, os, glob, re, collections, datetime as dt, sys
 
 HOME = os.path.expanduser("~")
+sys.dont_write_bytecode = True  # keep the installed pack free of __pycache__
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sources
-OUTDIR = os.environ.get("WRAPPED_OUT", "/tmp/hq-wrapped")
-os.makedirs(OUTDIR, exist_ok=True)
+OUTDIR = sources.out_dir()
 SKIP = ("-private-tmp", "-private-var", "hqbench")
 tz = dt.datetime.now().astimezone().tzinfo
 
@@ -43,6 +46,7 @@ for d in sources.claude_project_dirs():
         continue
     for p in sources.claude_files(d):
         times, entry, nuser, firstp = [], None, 0, None
+        quote = sources.quotable(p)
         try:
             f = open(p, errors="ignore")
         except OSError as e:
@@ -75,7 +79,7 @@ for d in sources.claude_project_dirs():
                         if re.search(r"\b" + re.escape(n) + r"\b", tx):
                             names[n] += 1
                     s = tx.strip()
-                    if 6 <= len(s) <= 90 and "\n" not in s:
+                    if quote and t and t.year == sources.YEAR and 6 <= len(s) <= 90 and "\n" not in s:
                         k = s.lower().rstrip(".!?")
                         phrases[k] += 1
                         if t: phrase_dates[k].append(t)
@@ -97,11 +101,11 @@ for p in sources.codex_files():
             except Exception:
                 continue
             t = ts(o.get("timestamp", "")) if o.get("timestamp") else None
-            if t: times.append(t)
+            if t and t.year == sources.YEAR: times.append(t)
             pl = o.get("payload") or {}
             if o.get("type") == "session_meta":
                 orig = pl.get("originator")
-            if o.get("type") == "response_item" and pl.get("type") == "message" and pl.get("role") == "user":
+            if o.get("type") == "response_item" and pl.get("type") == "message" and pl.get("role") == "user" and t and t.year == sources.YEAR:
                 for c in pl.get("content") or []:
                     tx = (c or {}).get("text") or ""
                     if tx and not tx.lstrip().startswith(("<", "#")):
@@ -111,7 +115,7 @@ for p in sources.codex_files():
         sessions.append(dict(tool="Codex", times=sorted(times), entry=orig))
 
 import other_ais
-for o in other_ais.other_sessions():
+for o in other_ais.other_sessions():  # prompts are already limited to the Wrapped year
     tms = sorted(t for t, _ in o["prompts"])
     sessions.append(dict(tool=o["tool"], times=tms, entry=o["tool"], firstp=o["prompts"][0][1][:120]))
 
@@ -148,7 +152,7 @@ for s in sessions:
 
 # streak
 ds = sorted(days)
-best, cur, bs, cs = 0, 0, None, None
+best, cur, bs, be, cs = 0, 0, None, None, None
 prev = None
 for d in ds:
     if prev and (d - prev).days == 1:
@@ -159,7 +163,7 @@ for d in ds:
         best, bs, be = cur, cs, d
     prev = d
 
-busiest = max(days.items(), key=lambda kv: kv[1])
+busiest = max(days.items(), key=lambda kv: kv[1]) if days else (None, 0)
 
 # overlap: share of sessions that ran while another was running
 allv = [(a, b, i) for i, s in enumerate(sessions) for a, b in s["iv"]]
@@ -194,18 +198,25 @@ hours = collections.Counter(s["start"].hour for s in sessions)
 weekday = collections.Counter(s["start"].strftime("%a") for s in sessions)
 late = sum(1 for s in sessions if s["start"].hour >= 22 or s["start"].hour < 4)
 
-first = min(s["start"] for s in sessions)
+first = min((s["start"] for s in sessions), default=None)
+phrases_out = []
+for k, v in phrases.most_common(200):
+    if sources.mentions_other_company(k):
+        continue
+    phrases_out.append((sources.redact(k), v, [str(x.date()) for x in phrase_dates[k][:4]]))
+    if len(phrases_out) == 40:
+        break
 STATS_OUT = dict(
-    total=len(sessions), tools=tool_counts, daily={str(k): v for k, v in days.items()}, first=str(first), months=months,
+    year=sources.YEAR, total=len(sessions), tools=tool_counts, daily={str(k): v for k, v in days.items()}, first=str(first) if first else None, months=months,
     active_days=len(days), streak=[best, str(bs), str(be)],
-    busiest=[str(busiest[0]), busiest[1]], peak=[peak, str(peakt)],
+    busiest=[str(busiest[0]) if busiest[0] else None, busiest[1]], peak=[peak, str(peakt) if peakt else None],
     overlap_pct=round(100 * len(overl) / max(1, len(sessions))),
     tracks={k: sorted(v) for k, v in tracks.items()},
     skills=skills.most_common(15), names=names.most_common(),
     user_msgs=user_msgs, subagents=subagent_files, late_night=late,
     top_hours=hours.most_common(4), weekday=weekday.most_common(),
     entries=entry_counts.most_common(8), codex_orig=codex_orig.most_common(5),
-    phrases=[(k, v, [str(x.date()) for x in phrase_dates[k][:4]]) for k, v in phrases.most_common(40)],
+    phrases=phrases_out,
 )
 json.dump(STATS_OUT, open(OUTDIR + "/stats.json", "w"), default=str, indent=1)
 print(json.dumps(STATS_OUT, default=str, indent=1))

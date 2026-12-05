@@ -1,7 +1,12 @@
 """Combine every shared team card into one company Wrapped dataset.
 Reads companies/<company>/projects/hq-wrapped/team/*.json (pull them first with hq sync),
-writes $WRAPPED_OUT/team.json with totals, a combined activity calendar, awards and each person's line."""
-import collections, glob, json, os, sys
+writes $WRAPPED_OUT/team.json (default <hq-root>/workspace/hq-wrapped/<company>/) with totals, a combined
+activity calendar, awards and each person's line.
+
+Cards come from teammates, so every text field is untrusted: markup and control characters are removed here,
+and the deck must still insert every value with esc() (see template/example.html), never raw into innerHTML."""
+import collections, glob, json, os, re, sys
+sys.dont_write_bytecode = True  # keep the installed pack free of __pycache__
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sources
 
@@ -17,6 +22,19 @@ for p in sorted(glob.glob(os.path.join(root, "companies", co, "projects", "hq-wr
         cards.append(c)
 if not cards:
     sys.exit(f"no team cards in companies/{co}/projects/hq-wrapped/team/")
+
+
+def plain(s, n=120):
+    """Untrusted card text as plain text: no markup or control characters, length capped."""
+    return re.sub(r"[<>\x00-\x1f\x7f]", "", sources.redact(str(s or "")))[:n].strip()
+
+
+for c in cards:
+    c["name"] = plain(c.get("name"), 80) or "Someone"
+    c["persona"] = plain(c.get("persona"), 80)
+    c["persona_line"] = plain(c.get("persona_line"), 200)
+    c["top_words"] = [[plain(w, 40), k] for w, k in (c.get("top_words") or [])
+                      if isinstance(k, (int, float)) and not sources.mentions_other_company(str(w))]
 
 def n(c, k):
     x = c.get(k); return x if isinstance(x, (int, float)) else 0
@@ -57,6 +75,5 @@ people = [dict(name=c["name"], persona=c.get("persona"), persona_line=c.get("per
 busiest_day = max(daily.items(), key=lambda kv: kv[1]) if daily else None
 out = dict(company=co, people_count=len(cards), totals=tot, tools=dict(tools), daily=dict(sorted(daily.items())),
            busiest_day=busiest_day, top_hours=hours.most_common(4), awards=awards, people=people)
-os.makedirs(os.environ.get("WRAPPED_OUT", "/tmp/hq-wrapped"), exist_ok=True)
-json.dump(out, open(os.path.join(os.environ.get("WRAPPED_OUT", "/tmp/hq-wrapped"), "team.json"), "w"), indent=1, default=str)
+json.dump(out, open(os.path.join(sources.out_dir(), "team.json"), "w"), indent=1, default=str)
 print(json.dumps(dict(people=len(cards), totals=tot, tools=dict(tools)), indent=1))

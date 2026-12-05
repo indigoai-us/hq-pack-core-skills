@@ -3,7 +3,10 @@ connected apps, meetings, handoffs and rules taught to HQ.
 
 Numbers only, no message text. Every block is optional: when a command fails
 or the person's role cannot read it, the block records why and the rest still
-runs. Writes $WRAPPED_OUT/hq.json.
+runs. Every number is scoped to the Wrapped company; a block that cannot be
+scoped (for example a company with no cloud_uid in companies/manifest.yaml)
+lands in "unavailable" instead of counting other companies. Writes
+$WRAPPED_OUT/hq.json.
 """
 import collections
 import datetime as dt
@@ -14,14 +17,14 @@ import re
 import subprocess
 import sys
 
-sys.path.insert(0, os.path.dirname(__file__))
+sys.dont_write_bytecode = True  # keep the installed pack free of __pycache__
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sources  # noqa: E402
 
 HQ = sources._hq_root()
 CO = sources.COMPANY
 YEAR = sources.YEAR
-OUT = os.environ.get("WRAPPED_OUT", "/tmp/hq-wrapped")
-os.makedirs(OUT, exist_ok=True)
+OUT = sources.out_dir()
 out = {"company": CO, "year": YEAR, "unavailable": {}}
 
 
@@ -51,28 +54,38 @@ def block(name):
 
 
 def company_uid():
-    """cloud_uid of the Wrapped company from companies/manifest.yaml."""
-    cur = None
-    for line in open(os.path.join(HQ, "companies", "manifest.yaml"), errors="ignore"):
-        m = re.match(r"^  ([a-z0-9-]+):\s*$", line)
-        if m:
-            cur = m.group(1)
-        m = re.match(r"^    cloud_uid:\s*(\S+)", line)
-        if m and cur == CO:
-            return m.group(1)
-    return None
+    """cloud_uid of the Wrapped company from companies/manifest.yaml. Raises when it is missing,
+    so a block that needs it is marked unavailable instead of counting every company."""
+    uid = (sources.MANIFEST.get(CO) or {}).get("cloud_uid")
+    if not uid:
+        raise RuntimeError("no cloud_uid for this company in companies/manifest.yaml, so this cannot be scoped to the company")
+    return uid
 
 
 def in_year(ts):
     return str(ts or "")[:4] == str(YEAR)
 
 
-who = run_json(["hq", "whoami", "--json"]) or {}
-my_ids = {v for k, v in who.items() if k in ("personUid", "sub") and isinstance(v, str) and v}
+my_ids = set()
+
+
+@block("identity")
+def _identity():
+    who = run_json(["hq", "whoami", "--json"]) or {}
+    my_ids.update(v for k, v in who.items() if k in ("personUid", "sub") and isinstance(v, str) and v)
+    if not my_ids:
+        raise RuntimeError("hq whoami returned no person id")
+    return None
+
+
+def need_identity():
+    if not my_ids:
+        raise RuntimeError("hq whoami failed, so the person's own items cannot be found")
 
 
 @block("deploys")
 def _deploys():
+    need_identity()
     apps = (run_json(["hq", "deploy", "list", "--company", CO, "--json"], 180) or {}).get("apps", [])
     owners = collections.Counter(a.get("ownerId") for a in apps if a.get("ownerId"))
     mine = [a for a in apps if a.get("ownerId") in my_ids]
@@ -101,6 +114,7 @@ def _deploys():
 
 @block("agents")
 def _agents():
+    need_identity()
     ag = run_json(["hq", "agents", "list", "--company", CO, "--json"]) or []
     if isinstance(ag, dict):
         ag = ag.get("agents") or []
@@ -120,16 +134,32 @@ def _agents():
 
 @block("local_bots")
 def _bots():
-    rows = [l.split() for l in run(["hq", "bot", "list"]).splitlines() if re.search(r"\bagt_\w+", l)]
-    return dict(total=len(rows), by_runtime=dict(collections.Counter(r[2] for r in rows if len(r) > 2)))
+    # hq bot list has no --company flag. Count only bots tied to this company; bots with no
+    # company are reported as a separate number that is not a company number.
+    data = run_json(["hq", "bot", "list", "--json"]) or {}
+    bots = data.get("bots") if isinstance(data, dict) else data
+    if not isinstance(bots, list):
+        raise RuntimeError("hq bot list --json returned no bot list")
+    def cos(b):
+        c = [x for x in (b.get("companies") or []) if isinstance(x, str)]
+        return set(c + ([b["companySlug"]] if isinstance(b.get("companySlug"), str) else []))
+    mine = [b for b in bots if CO in cos(b)]
+    return dict(total=len(mine), scope="company",
+                by_runtime=dict(collections.Counter(b.get("runtime") for b in mine if isinstance(b.get("runtime"), str))),
+                no_company=sum(1 for b in bots if not cos(b)))
 
 
 @block("chats")
 def _chats():
-    s = run(["hq", "channels", "list"])
-    m = re.search(r"(\d+) channels", s)
-    return dict(channels=int(m.group(1)) if m else None, group_dms=s.count("(group DM)"),
-                project_rooms=s.count("(project)"))
+    # hq channels list has no --company flag; filter its JSON by the company's cloud_uid.
+    uid = company_uid()
+    rows = run_json(["hq", "channels", "list", "--json"]) or []
+    if not isinstance(rows, list):
+        raise RuntimeError("hq channels list --json returned no channel list")
+    mine = [c for c in rows if isinstance(c, dict) and (c.get("companyUid") == uid or c.get("companySlug") == CO)]
+    kinds = collections.Counter(c.get("scope") for c in mine)
+    return dict(channels=len(mine), scope="company", group_dms=kinds.get("group", 0), project_rooms=kinds.get("project", 0),
+                company_channels=kinds.get("company", 0))
 
 
 @block("integrations")
@@ -142,6 +172,7 @@ def _integrations():
 
 @block("meetings")
 def _meetings():
+    company_uid()  # fail before paging when the company cannot be scoped
     rows, token = [], None
     for _ in range(40):
         args = ["hq", "meetings", "list", "--limit", "100", "--json"] + (["--next", token] if token else [])
@@ -152,7 +183,7 @@ def _meetings():
         if not token or (oldest and oldest[:4] < str(YEAR)):
             break
     cuid = company_uid()
-    yr = [m for m in rows if in_year(m.get("startTime")) and (not cuid or m.get("companyId") == cuid)]
+    yr = [m for m in rows if in_year(m.get("startTime")) and m.get("companyId") == cuid]
     months = collections.Counter(str(m.get("startTime"))[:7] for m in yr)
     # this_year = company meetings the person can see; recorded_by_you is the personal number.
     return dict(this_year=len(yr), recorded_by_you=sum(1 for m in yr if m.get("recordedByCaller")),

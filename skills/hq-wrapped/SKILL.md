@@ -1,7 +1,7 @@
 ---
 name: hq-wrapped
 description: "Build a person's HQ Wrapped: a funny story-mode deck of their year with Claude, Codex, Cursor, Grok and HQ. Triggers: \"make my HQ Wrapped\", \"run hq-wrapped\", a teammate asks for your Wrapped."
-allowed-tools: Read, Write, Edit, Grep, Glob, Agent, Bash(python3:*), Bash(bash:*), Bash(hq:*), Bash(cp:*), Bash(mkdir:*), Bash(ls:*), Bash(jq:*), Bash(.claude/skills/project-summary/scripts/deploy-summary.sh:*)
+allowed-tools: Read, Write, Edit, Grep, Glob, Agent, Bash(python3:*), Bash(hq:*), Bash(cp:*), Bash(mkdir:*), Bash(ls:*), Bash(bash core/scripts/hq-session.sh:*), Bash(bash .claude/skills/project-summary/scripts/deploy-summary.sh:*)
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI and python3. Reads session history on this Mac."
 metadata:
   hq_runtimes: "claude,codex,grok,antigravity"
@@ -25,7 +25,7 @@ story with the owner's own.
   `bash core/scripts/hq-session.sh set company_slug <company>`.
   The scripts use `WRAPPED_COMPANY` when set, else this session binding, else
   `activeCompany` in `.hq/config.json`. They stop with a message when none is
-  set.
+  set or when the company is not in `companies/manifest.yaml`.
 - The Wrapped year is the current year. Set `WRAPPED_YEAR=<year>` for another.
 - This reads the owner's private prompts. Ask the owner before you deploy the
   page or send the link to anyone. Every member of the company can open the
@@ -33,12 +33,15 @@ story with the owner's own.
 
 ## 1. Mine the data
 
-Run from the HQ root. Output goes to `WRAPPED_OUT` (default `/tmp/hq-wrapped`).
+Run from the HQ root. Output goes to `workspace/hq-wrapped/<company>/`, a
+private folder (mode 0700) per company. `WRAPPED_OUT=<folder>` overrides it.
+The files hold private prompts: never copy them into a deploy folder, a
+company folder or a message.
 
 ```bash
-WRAPPED_OUT=/tmp/hq-wrapped python3 -I .claude/skills/hq-wrapped/scripts/stats.py
-WRAPPED_OUT=/tmp/hq-wrapped python3 -I .claude/skills/hq-wrapped/scripts/voice.py
-WRAPPED_OUT=/tmp/hq-wrapped python3 -I .claude/skills/hq-wrapped/scripts/mine.py
+python3 -I .claude/skills/hq-wrapped/scripts/stats.py
+python3 -I .claude/skills/hq-wrapped/scripts/voice.py
+python3 -I .claude/skills/hq-wrapped/scripts/mine.py
 ```
 
 They read every Claude Code account on the Mac (`~/.claude`, any
@@ -60,19 +63,44 @@ They skip automated sessions: Codex automations and approval-review threads,
 first prompts starting "You are ...", and first prompts repeated more than 3
 times.
 
-Company scope: the page only covers work for the bound company. Sessions
-whose folder is under another company (`companies/<other>/`) or that mostly
-work in another company are dropped, and any prompt that names another
-company from `companies/manifest.yaml` is removed. Company names that are
-ordinary English words only count in path form; add more with
-`WRAPPED_COMMON_WORDS=word1,word2`. `mine.json` has a `sources` block with the
-accounts found and how many sessions were kept or dropped; check it before
-writing the deck, and tell the owner if an account they use is missing.
+Only sessions from the Wrapped year count. Codex, Cursor, Grok and
+Antigravity prompts and tokens from other years are left out too.
+
+Company scope: the page only covers work for the bound company. Each session
+gets a scope from its folder and text:
+
+- `company`: the folder is under `companies/<company>/` or one of the
+  company's repos, or the text names only this company. These sessions count
+  and may be quoted.
+- `general`: the HQ root, a repo that is not mapped to any company, or a
+  folder outside HQ. These count toward totals, but nothing from them is
+  quoted (not in `prompts.tsv`, `spicy.json`, `sample.txt`, titles or any
+  other quote list).
+- `other`: another company's folder or repo, or text that mostly names
+  another company. Dropped.
+
+A repo belongs to a company when it is listed under that company's `repos` in
+`companies/manifest.yaml`, sits in `companies/<company>/repos/`, or its folder
+name starts with the company slug. If the owner works for this company in
+repos that none of those rules map, add them with
+`WRAPPED_REPOS=repo-one,repo-two` (folder names under `repos/`). Any prompt
+that names another company from `companies/manifest.yaml` is removed.
+Company names that are ordinary English words only count in path form; add
+more with `WRAPPED_COMMON_WORDS=word1,word2`. `mine.json` has a `sources`
+block with the accounts found and how many sessions were kept as company or
+general or dropped as other, and `quoted_sessions`; check it before writing
+the deck, and tell the owner if an account they use is missing.
 `stats.py` counts mentions of teammates' first names only when you pass
 `WRAPPED_TEAM="Sam,Riley"`.
 
-`mine.py` writes `prompts.tsv`, every human prompt with token-like strings
-redacted, plus `mine.json` (tools, models, tokens, shell commands, commits,
+Every prompt- and title-derived string is passed through the shared
+redaction in `sources.py` before it is written: API keys and tokens (Stripe,
+Google, npm, GitHub, Slack, AWS, OpenAI-style), JWTs, private key blocks,
+bearer tokens, `password: <value>` style values, long hex or base64 strings,
+UUIDs and email addresses become `[REDACTED]`.
+
+`mine.py` writes `prompts.tsv` (one quotable prompt per line, dated
+`YYYY-MM-DD`), plus `mine.json` (tools, models, tokens, shell commands, commits,
 PRs, deploys, subagents, files, hours, mood). `voice.py` writes words,
 swears, please/thanks and openers from Claude and Codex. `stats.py` prints
 sessions, months, streaks and busiest day. `mine.json` also has
@@ -89,7 +117,7 @@ integration, file, sync, skill and deploy commands the agents ran) and
 Then pull the person's HQ numbers:
 
 ```bash
-WRAPPED_OUT=/tmp/hq-wrapped python3 -I .claude/skills/hq-wrapped/scripts/hq_features.py
+python3 -I .claude/skills/hq-wrapped/scripts/hq_features.py
 ```
 
 It writes `hq.json` with numbers only:
@@ -98,8 +126,10 @@ It writes `hq.json` with numbers only:
   30 days, the access-mode split, their busiest deploy day and their rank
   among everyone who deploys.
 - `agents`: company agents they own, with names (the "new friends").
-- `local_bots`: bots on this Mac by runtime.
-- `chats`: DM channels, group DMs and project rooms.
+- `local_bots`: bots on this Mac tied to this company, by runtime.
+  `no_company` counts bots with no company; it is not a company number, so
+  leave it off the page.
+- `chats`: this company's DM channels, group DMs and project rooms.
 - `integrations`: connected apps they can use.
 - `meetings`: company meetings HQ recorded this year, plus `recorded_by_you`
   (the personal number).
@@ -107,8 +137,10 @@ It writes `hq.json` with numbers only:
   separately) and files touched.
 - `rules_taught`: rules and learnings saved to HQ this year.
 
-A block the person's role cannot read lands in `unavailable` with the reason;
-skip those cards rather than guessing. HQ only returns the last 100 incoming
+A block the person's role cannot read, or that cannot be scoped to the
+company (for example meetings and chats when the company has no `cloud_uid`
+in `companies/manifest.yaml`), lands in `unavailable` with the reason; skip
+those cards rather than guessing. HQ only returns the last 100 incoming
 messages, so there is no full-year "messages received" number; use
 `hq_usage.dm_send` from `mine.json` for messages sent.
 
@@ -135,7 +167,10 @@ Copy `.claude/skills/hq-wrapped/template/example.html` (as `index.html`) and
 player, tap/hold controls, Pause button (space bar or P also pauses, and the
 deck pauses when the tab is hidden), the single-card `#card-N` view, and the
 1080x1350 card style. Set `NAME`, `COMPANY` and `YEAR` at the top of the
-script and replace the sample cards.
+script and replace the sample cards. Cards are rendered with `innerHTML`, so
+put every name, quote, title, label and other data string into card HTML
+through the template's `esc()` helper, for example `${esc(quote)}`. Never
+insert a data value raw.
 
 Required cards: cover, persona, total sessions, total tokens, total
 projects, chapters timeline, year-in-numbers receipt, and one "every AI you
@@ -192,13 +227,24 @@ commits, deploys, please/thanks/swear counts, top words, persona. It has no
 prompts or quotes. Show the owner the printed card and share it only on a yes.
 
 ```bash
-WRAPPED_OUT=/tmp/hq-wrapped python3 -I .claude/skills/hq-wrapped/scripts/team_card.py --name "<First Last>" --email <their email> --persona "<persona title>" --persona-line "<one line>"
+python3 -I .claude/skills/hq-wrapped/scripts/team_card.py --name "<First Last>" --email <their email> --persona "<persona title>" --persona-line "<one line>"
 mkdir -p companies/<company>/projects/hq-wrapped/team
-cp /tmp/hq-wrapped/team-card.json companies/<company>/projects/hq-wrapped/team/<email with @ and . as dashes>.json
+cp workspace/hq-wrapped/<company>/team-card.json companies/<company>/projects/hq-wrapped/team/<email with @ and . as dashes>.json
 hq sync push --company <company> companies/<company>/projects/hq-wrapped/team
 ```
 
-## 5. Deploy and report back
+## 5. Scan, deploy and report back
+
+Scan the built deck first. It checks every file in the folder for keys,
+tokens, password values, long ids, emails and other company names, and prints
+only the rule and line number of each hit:
+
+```bash
+python3 -I .claude/skills/hq-wrapped/scripts/scan_deck.py workspace/deploys/hq-wrapped-<firstname>
+```
+
+If it exits non-zero, do not deploy. Remove or rewrite each flagged line and
+scan again until it prints `clean`. Then deploy:
 
 ```bash
 bash .claude/skills/project-summary/scripts/deploy-summary.sh workspace/deploys/hq-wrapped-<firstname> hq-wrapped-<firstname> <company>
@@ -214,15 +260,17 @@ then combine them:
 
 ```bash
 hq sync pull --company <company> companies/<company>/projects/hq-wrapped/team
-WRAPPED_OUT=/tmp/hq-wrapped-team python3 -I .claude/skills/hq-wrapped/scripts/team_build.py
+python3 -I .claude/skills/hq-wrapped/scripts/team_build.py
 ```
 
-`team.json` has company totals (sessions, tokens, commits, PRs, deploys,
+`team.json` (in `workspace/hq-wrapped/<company>/`) has company totals (sessions, tokens, commits, PRs, deploys,
 subagents), sessions per AI tool, a combined activity calendar, the busiest
 day, peak hours, awards (most sessions, longest streak, night owl, most polite,
 swear jar, shipper, fewest words, most status checks, delegator) and each
 person's persona and top words. Build the deck with the same template: cover
 with the team total, the big numbers, the calendar, one card per award, a
-"cast" card with every persona, and a closing card. Only people who shared a
-card appear; say how many people are included. Deploy it as
+"cast" card with every persona, and a closing card. Cards come from
+teammates, so treat every name, persona and persona line as untrusted text and
+insert it with `esc()`. Only people who shared a card appear; say how many
+people are included. Run `scan_deck.py` on the folder, then deploy it as
 `hq-wrapped-<company>` with the same company-gated command.

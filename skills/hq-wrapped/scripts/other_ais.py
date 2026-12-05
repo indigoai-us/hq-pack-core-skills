@@ -1,9 +1,13 @@
 """Read the person's own messages from Cursor, Grok and Google Antigravity.
 ChatGPT desktop and Windsurf store chats encrypted on disk, so they are skipped.
-other_sessions() returns dicts: tool, sid, cwd, prompts [(datetime, text)], model, tokens.
-Only sessions that belong to the Wrapped company are returned (same rules as sources.py)."""
-import datetime as dt, glob, json, os, re, sqlite3
+other_sessions() returns dicts: tool, sid, cwd, prompts [(datetime, text)], model, tokens, scope.
+Only prompts from the Wrapped year are kept, and only sessions that belong to the
+Wrapped company are returned (same rules as sources.py). scope is "company" when
+the session's prompts may be quoted, "general" when they only count toward totals."""
+import datetime as dt, glob, json, os, re, sqlite3, sys
 from urllib.parse import unquote
+sys.dont_write_bytecode = True  # keep the installed pack free of __pycache__
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sources
 
 H = os.path.expanduser("~")
@@ -143,7 +147,13 @@ def other_sessions():
                     sources.STATS[f"{s['tool'].lower()}_automated_skipped"] += 1
                     continue
                 s["prompts"] = [(t, x) for t, x in s["prompts"] if not any(a in x[:300] for a in AUTOMATED[:1])]
+                # Only the Wrapped year. A session with no prompt in the year (and its tokens) is left out.
+                s["prompts"] = [(t, x) for t, x in s["prompts"] if t.year == sources.YEAR]
+                if not s["prompts"]:
+                    sources.STATS[f"{s['tool'].lower()}_other_year"] += 1
+                    continue
                 if sources._keep(s["sid"], {s["cwd"] or ""}, " ".join(x for _, x in s["prompts"][:200]), s["tool"].lower()):
+                    s["scope"] = sources.SCOPE.get(s["sid"], "general")
                     out.append(s)
         except OSError as e:
             sources.STATS[f"{reader.__name__}_error"] += 1

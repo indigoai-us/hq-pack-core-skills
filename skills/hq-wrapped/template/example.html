@@ -251,6 +251,9 @@ const C = { dark: "#1F1F1F", cream: "#F2F0EA", blue: "#1F6BFF", orange: "#FF5A1F
 const fmt = n => n.toLocaleString("en-US");
 const octPts = (cx, cy, r) => Array.from({ length: 8 }, (_, k) => { const a = (22.5 + 45 * k) * Math.PI / 180; return (cx + r * Math.cos(a)).toFixed(1) + "," + (cy + r * Math.sin(a)).toFixed(1); }).join(" ");
 const d = s => `style="--d:${s}s"`;
+/* Escape every name, quote, title and other data string before it goes into card HTML.
+   Cards are rendered with innerHTML, so raw data (a teammate's persona line, a quote with < or &) would run as markup. */
+const esc = v => String(v ?? "").replace(/[&<>"'`]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;" })[ch]);
 
 /* Sample data. Every value below is invented. Replace all of it with the owner's own numbers and quotes. */
 const NAME = "Alex", COMPANY = "Acme", YEAR = 2026;
@@ -266,7 +269,7 @@ add({ theme: "dark", cls: "c-cover", dur: 9, label: "Fig. 1 · Cover", cap: "Cov
     <polygon class="pop" ${d(1.9)} points="${octPts(240, 210, 140)}" fill="none" stroke="${C.orange}" stroke-width="4"/>
     <polygon class="pop" ${d(3.1)} points="${octPts(330, 210, 140)}" fill="none" stroke="${C.yellow}" stroke-width="4"/>
   </svg>
-  <div class="a big bt" ${d(.3)}>${NAME}, we read all <span class="count" data-to="1234" data-at="0.5">1,234</span> of your messages.</div>
+  <div class="a big bt" ${d(.3)}>${esc(NAME)}, we read all <span class="count" data-to="1234" data-at="0.5">1,234</span> of your messages.</div>
   <div class="a p1 bt" ${d(1.9)}>Most of them were about one button.</div>
   <div class="a p2 bt" ${d(3.1)}>12 of them were just "?".</div>
   <div class="a note bt" ${d(4.3)}>This is a sample deck for a made-up person at a made-up company. Every number here is invented.</div>` });
@@ -325,7 +328,7 @@ add({ theme: "cream", cls: "c-tok", dur: 12, label: "Fig. 4 · Exchange rate", c
   const N = [["9:00 AM", "is it done yet"], ["11:30 AM", "make it pop. no, the other pop"], ["2:15 PM", "why is the button purple now"], ["4:59 PM", "ok ship it. WAIT"]];
   add({ theme: "blue", cls: "c-lock", dur: 12, label: "Fig. 5 · Notifications", cap: "Your agent's lock screen, one made-up Tuesday.", html: `
     <div class="a phone"><div class="notch"></div><div class="date">Tuesday, March 3</div><div class="time">4:59</div>
-      <div class="notes">${N.map(([t, m], k) => `<div class="n bt${k === N.length - 1 ? " last" : ""}" ${d(.5 + k * .7)}><div class="h"><span><i></i>${NAME.toUpperCase()}</span><span>${t}</span></div><div class="t q">${m}</div></div>`).join("")}</div></div>
+      <div class="notes">${N.map(([t, m], k) => `<div class="n bt${k === N.length - 1 ? " last" : ""}" ${d(.5 + k * .7)}><div class="h"><span><i></i>${esc(NAME.toUpperCase())}</span><span>${esc(t)}</span></div><div class="t q">${esc(m)}</div></div>`).join("")}</div></div>
     <div class="a side">
       <div class="k bt" ${d(.2)}>Your agent's lock screen, one Tuesday.</div>
       <div class="num bt" ${d(3.6)}><span class="count" data-to="4" data-at="3.6">4</span></div>
@@ -340,9 +343,9 @@ add({ theme: "cream", cls: "c-tok", dur: 12, label: "Fig. 4 · Exchange rate", c
   add({ theme: "blue", cls: "c-rcpt", dur: 13, label: "Fig. 6 · Year in numbers", cap: "Year in numbers, as a receipt.", html: `
     <div class="a paper bt" ${d(.1)}>
       <div class="ctr big">HQ</div>
-      <div class="ctr">WRAPPED ${YEAR} · ${COMPANY.toUpperCase()} STORE #001<br>JAN 1 TO DEC 31 · CASHIER: YOUR AGENTS</div>
+      <div class="ctr">WRAPPED ${esc(YEAR)} · ${esc(COMPANY.toUpperCase())} STORE #001<br>JAN 1 TO DEC 31 · CASHIER: YOUR AGENTS</div>
       <div class="rule"></div>
-      ${L.map(([k, v], i) => `<div class="li bt" ${d(.5 + i * .3)}><span>${k}</span><i></i><span>${v}</span></div>`).join("")}
+      ${L.map(([k, v], i) => `<div class="li bt" ${d(.5 + i * .3)}><span>${esc(k)}</span><i></i><span>${esc(v)}</span></div>`).join("")}
       <div class="rule"></div>
       <div class="li tot bt" ${d(4.0)}><span>PAID WITH</span><i></i><span>7 THANK YOUS</span></div>
       <div class="li bt" ${d(4.4)}><span>Change due</span><i></i><span>3 pleases</span></div>
@@ -356,9 +359,9 @@ add({ theme: "cream", cls: "c-tok", dur: 12, label: "Fig. 4 · Exchange rate", c
 
 /* ===================================================================== render grid */
 const NCARDS = CARDS.length;
-const chrome = (i, c) => `<div class="f-top"><div class="logo"><svg class="hqlogo"><use href="#hq-logo"/></svg><small>WRAPPED ${YEAR}</small></div>${c.ch ? `<span class="ch"><i style="background:${c.ch.col}"></i>Ch. ${c.ch.n} · ${c.ch.name}</span>` : ""}<span class="lbl">${String(i + 1).padStart(2, "0")} / ${NCARDS}</span></div>
-  <div class="f-bot"><span class="lbl">${c.label}</span><span class="lbl">${NAME} · HQ</span></div>`;
-$("#grid").innerHTML = CARDS.map((c, i) => `<div class="slot" data-i="${i}"><div class="frame-box"><div class="card ${c.theme} ${c.cls}">${chrome(i, c)}${c.html}</div></div><div class="cap"><b>${String(i + 1).padStart(2, "0")}</b>${c.cap}</div></div>`).join("");
+const chrome = (i, c) => `<div class="f-top"><div class="logo"><svg class="hqlogo"><use href="#hq-logo"/></svg><small>WRAPPED ${esc(YEAR)}</small></div>${c.ch ? `<span class="ch"><i style="background:${esc(c.ch.col)}"></i>Ch. ${esc(c.ch.n)} · ${esc(c.ch.name)}</span>` : ""}<span class="lbl">${String(i + 1).padStart(2, "0")} / ${NCARDS}</span></div>
+  <div class="f-bot"><span class="lbl">${esc(c.label)}</span><span class="lbl">${esc(NAME)} · HQ</span></div>`;
+$("#grid").innerHTML = CARDS.map((c, i) => `<div class="slot" data-i="${i}"><div class="frame-box"><div class="card ${c.theme} ${c.cls}">${chrome(i, c)}${c.html}</div></div><div class="cap"><b>${String(i + 1).padStart(2, "0")}</b>${esc(c.cap)}</div></div>`).join("");
 
 /* intro floaters */
 $("#intro .floaters").innerHTML = [[8, 14, 90, "#FF5A1F"], [80, 10, 70, "#F7A800"], [14, 72, 60, "#1F6BFF"], [84, 70, 110, "#A47CFF"], [46, 86, 50, "#F2F0EA"], [62, 22, 40, "#F2F0EA"]]
