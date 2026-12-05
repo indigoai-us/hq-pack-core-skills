@@ -1482,7 +1482,7 @@
       "skillUid": null,
       "group": "other",
       "source": "skills/hq-wrapped/SKILL.md",
-      "hash": "sha256:598f1276755488bab85032c536fcbe4f0db47737fa98e4eb30221f6c95396c92",
+      "hash": "sha256:cf091b7e6d4d90ff0e8f8dc75703b3943c8068bfa8a620b9b2f668334ec0295a",
       "duplicates": {
         "exact": [],
         "drifted": [],

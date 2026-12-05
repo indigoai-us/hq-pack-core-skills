@@ -1,7 +1,7 @@
 ---
 name: hq-wrapped
 description: "Build a person's HQ Wrapped: a funny story-mode deck of their year with Claude, Codex, Cursor, Grok and HQ. Triggers: \"make my HQ Wrapped\", \"run hq-wrapped\", a teammate asks for your Wrapped."
-allowed-tools: Read, Write, Edit, Grep, Glob, Agent, Bash(python3:*), Bash(hq:*), Bash(cp:*), Bash(mkdir:*), Bash(ls:*), Bash(bash core/scripts/hq-session.sh:*), Bash(bash .claude/skills/project-summary/scripts/deploy-summary.sh:*)
+allowed-tools: Read, Write, Edit, Grep, Glob, Agent, Bash(python3:*), Bash(hq:*), Bash(cp:*), Bash(mkdir:*), Bash(ls:*), Bash(bash core/scripts/hq-session.sh:*)
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI and python3. Reads session history on this Mac."
 metadata:
   hq_runtimes: "claude,codex,grok,antigravity"
@@ -235,20 +235,20 @@ hq sync push --company <company> companies/<company>/projects/hq-wrapped/team
 
 ## 5. Scan, deploy and report back
 
-Scan the built deck first. It checks every file in the folder for keys,
-tokens, password values, long ids, emails and other company names, and prints
-only the rule and line number of each hit:
+Deploy only through `deploy_deck.py`. Never call the deploy script
+directly. It copies the deck to a private staging folder, refuses file types
+the scan cannot read, scans every file for keys, tokens, password values,
+long ids, emails and other company names, and deploys the scanned copy
+company-gated only when the scan is clean. It prints only the rule and line
+number of each hit:
 
 ```bash
-python3 -I .claude/skills/hq-wrapped/scripts/scan_deck.py workspace/deploys/hq-wrapped-<firstname>
+python3 -I .claude/skills/hq-wrapped/scripts/deploy_deck.py workspace/deploys/hq-wrapped-<firstname> hq-wrapped-<firstname> <company>
 ```
 
-If it exits non-zero, do not deploy. Remove or rewrite each flagged line and
-scan again until it prints `clean`. Then deploy:
-
-```bash
-bash .claude/skills/project-summary/scripts/deploy-summary.sh workspace/deploys/hq-wrapped-<firstname> hq-wrapped-<firstname> <company>
-```
+If it prints `NOT DEPLOYED`, nothing went live. Remove or rewrite each
+flagged line and run it again. To check a deck without deploying, run
+`python3 -I .claude/skills/hq-wrapped/scripts/scan_deck.py <deck folder>`.
 
 Confirm `LIVE=`, `MODE=company`, `GATE=302`. Then DM the link to whoever
 asked for it with `hq dm <their email> "<message with link>"`.
@@ -272,5 +272,5 @@ with the team total, the big numbers, the calendar, one card per award, a
 "cast" card with every persona, and a closing card. Cards come from
 teammates, so treat every name, persona and persona line as untrusted text and
 insert it with `esc()`. Only people who shared a card appear; say how many
-people are included. Run `scan_deck.py` on the folder, then deploy it as
-`hq-wrapped-<company>` with the same company-gated command.
+people are included. Deploy it as `hq-wrapped-<company>` with the same `deploy_deck.py`
+command, which scans it first.
