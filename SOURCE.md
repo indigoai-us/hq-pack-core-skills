@@ -40,6 +40,13 @@ the skills as a contributed item.
 
 ## Changes after the copy
 
+- **2026-12-11 — `/handoff` company binding and exit 5 (feedback 8b1305d8,
+  89bc3fbf):** `skills/handoff/SKILL.md` Step 3 now checks the session
+  binding before passing `--company`, with the same rules as the
+  hq-core-staging change on `desk/fb-8b1305d8-handoff-skill-bind-retry`, and
+  gains an "Exit 5" section written for `handoff-finalize.sh`, which stops
+  before the commit on exit 5. `scripts/verify-source.sh` leaves this file
+  unmodified and reports it as a difference against `04e2312b`.
 - **2026-11-24 — Rename `hq lanes` to `hq runners` (hq-core-rust US-035):**
   replaced literal `hq lanes` with `hq runners` in every regular file under
   `skills/` that contains it, keeping original bytes elsewhere and original

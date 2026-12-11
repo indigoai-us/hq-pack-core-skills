@@ -111,6 +111,40 @@ Pass the resolved project directory that owns this session's journal. The helper
 
 Pass `--company "{co}"` only for the explicitly resolved owner of this handoff. Omit it for HQ/global work. Never derive ownership from touched paths or distribute a complete thread to multiple companies.
 
+**Check the session binding before you pass `--company "{co}"`.** `handoff-finalize.sh` copies the thread into `{co}` only when the session is bound to `{co}` (or `{co}` is in its company list). If the session is bound to nothing, finalize writes the thread file, the copy is refused, and it exits 5 before the commit (see "Exit 5" below). If it is bound to another company and `{co}` is not in its list, finalize exits 2 and writes nothing.
+
+First check that there is a session:
+
+```bash
+bash core/scripts/hq-session.sh current
+```
+
+If it prints nothing, there is no session to bind (for example in a headless run). Run Step 3 without `--company` and say in the report that the thread was saved but not copied into `{co}`.
+
+Otherwise check what the session is bound to. The first name listed is the primary company:
+
+```bash
+bash core/scripts/hq-session.sh get company_slugs
+```
+
+Use only two things as evidence of the owner: what the user said in this session (including the handoff message), and the Step 1 changeset paths under `companies/{co}/`. Paths under `personal/` or another company's folder never count. Touched paths alone never decide the owner; at most they let you propose one.
+
+- `{co}` is listed: nothing to do.
+- Nothing is listed, and the user named `{co}` as the company for this work in this session: tell the user `Binding this session to {co} so the handoff is copied there.`, then bind it:
+
+  ```bash
+  bash core/scripts/hq-session.sh set company_slug {co}
+  ```
+
+- Nothing is listed, and the user did not name `{co}`: say in one line which company you would bind and why (for example `I'd bind this session to {co}, because the changeset only touches companies/{co}/. Bind it?`) and ask. If nothing points to one company, ask which company owns the handoff instead. On yes, bind with the command above. On no, run Step 3 without `--company`, and do not ask again.
+- `personal` is listed: this is not a cross-company step. Ask in one line whether to switch the session from personal to `{co}` (`bash core/scripts/hq-session.sh set company_slug {co}`). On no, run Step 3 without `--company`.
+- Another company is listed: tell the user in one line that the handoff belongs to `{co}` while the session is bound to the other company (name both), and ask once whether to add `{co}` with `bash core/scripts/hq-session.sh add company {co}`, as `core/policies/hq-cross-company-warn-and-confirm.md` requires. In the same line, say that if they decline, the handoff runs without `--company`, and finalize may then file the thread under the other (currently bound) company when the changes touch no company folder. Skip the question when the user already confirmed this pair of companies earlier in this session.
+  - If `add company` is refused (for example `add company is disabled`, when multi-company sessions are off for that company), do not run Step 3 with `--company "{co}"`. Tell the user, and ask in one line whether to switch the session to `{co}` with `set company_slug {co}` (this moves the session off the other company) or to run without `--company` (finalize may then file the thread under the other company when the changes touch no company folder).
+  - On no, run Step 3 without `--company`, unless the user says the bound company owns the handoff; then pass that company. Do not ask again.
+- No user is present to answer (scheduled, headless or delegated run) and the session is not already bound to `{co}`: bind nothing, run Step 3 without `--company`, and say in the report that the thread was not copied into `{co}` (and, when another company is bound, that finalize may have filed it under that company if the changes touch no company folder).
+
+Before running Step 3, print the company the handoff will use, as one line: `Handoff company: {co}` (or `Handoff company: none`).
+
 Reuse the `CHANGESET_TMP` file prepared in Step 1 and pass its path — never inline the changeset into `--files-touched-json`. On Windows Git Bash the OS caps a command line at ~32KB (~8KB under cmd.exe), and a large changeset rides argv through several hops (status-summary, jq) and aborts the handoff. The file form keeps it off argv. This mirrors the learnings temp-file pattern from Step 2. Use `mktemp` under `workspace/threads/.handoff-tmp/` (gitignored, exists on Git Bash — do **not** use `/tmp`, which some Windows setups lack; do **not** use a slug-only deterministic path under `workspace/threads/` — concurrent sessions collide and unignored temps flip `git.dirty`). Clean it up whether the finalizer succeeds or fails, and propagate a non-zero finalize exit status:
 
 ```bash
@@ -127,8 +161,14 @@ core/scripts/handoff-finalize.sh \
   --tags-json '["handoff","{co}","{topic}"]' \
   --slug "{short-hyphenated-slug}" || rc=$?
 rm -f "$CHANGESET_TMP"   # clean up on both success and failure
-[ "$rc" -eq 0 ] || { echo "handoff-finalize failed (rc=$rc)" >&2; exit "$rc"; }
+if [ "$rc" -eq 5 ]; then
+  echo "handoff-finalize: thread file written, not committed, company copy failed (rc=5); follow the Exit 5 steps" >&2; exit 5
+elif [ "$rc" -ne 0 ]; then
+  echo "handoff-finalize failed (rc=$rc)" >&2; exit "$rc"
+fi
 ```
+
+Leave out the `--company "{co}"` line when the binding check above said to run without it. On rc=5, follow "Exit 5" below.
 
 After finalization succeeds, update this predecessor session's title with
 `set_session_title` to show that the handoff is ready. Follow
@@ -184,7 +224,24 @@ The script emits a single JSON line to stdout:
 
 `hq_commit_status` says why `hq_committed` is what it is: `committed`, `nothing-to-commit`, `failed` (git refused the commit), or `stage-failed` (`git add` rejected paths — the shape a held `.git/index.lock` takes, where no commit is even attempted). Both failure states exit **4** after printing the payload, with git's message in `hq_commit_error` and the unstageable paths in `stage_failures`. Treat exit 4 as a hard stop — the thread files exist on disk but are uncommitted, so tell the user the handoff did not complete, surface the git error, and do not proceed to Step 4.
 
+When `--company "{co}"` was passed and finalize exits 0, check that the copy happened: `companies/{co}/workspace/sessions/{thread_id}.json` exists (`mirror_companies` in the JSON lists `{co}`). If it does not, say in the report that the handoff is saved but not copied to `{co}`.
+
+#### Exit 5: the thread file is written, nothing else is
+
+Exit 5 means `handoff-finalize.sh` wrote the thread file and then stopped because copying it into the company failed: the session has no binding for `{co}`, or the company's copy hook (`.claude/hooks/mirror-thread-to-company.sh`) refused or is missing. Finalize stops at that point, so the thread is not committed, `handoff.json` and the indexes are not updated, and nothing is printed on stdout (no `thread_path`). Stderr shows only `company mirror failed; canonical thread retained` or `company mirror hook missing; canonical thread retained`; the hook's own reason is not shown. Do not run Step 4 or Step 4.5: there is no saved thread for them yet.
+
+This version of finalize has no copy-only retry. The only retry is one more run of Step 3 after the copy problem is fixed:
+
+1. Find the cause. Run `bash core/scripts/hq-session.sh get company_slugs`. If `{co}` is not listed, the session has no binding for `{co}`: follow the binding rules above Step 3's command, including asking the user when they did not name `{co}`. If `{co}` is listed, the copy hook refused or is missing. You cannot fix that inside the handoff: go to step 4 below.
+2. Once the session is bound to `{co}` (or `{co}` is in its list), run Step 3 once more with the same arguments. Write the Step 1 changeset file again first, because the Step 3 block deletes it. The new run writes a new thread with its own id. Run it only once: if it exits 5 again, go to step 4.
+3. When the second run exits 0, do the copy check above, then continue with Step 4. The thread file from the first run stays in `workspace/threads/`, uncommitted. Do not commit or delete it; mention in the report that an earlier, unsaved copy of this handoff was left there.
+4. If you cannot fix the copy (the user declined the bind, the hook refused or is missing, or the second run exited 5 again), do not run Step 3 again. Tell the user in one plain sentence that the handoff did not finish: the thread file is written but not committed and not copied to `{co}`, and why. Skip Steps 4, 4.5 and 7.
+
+Do not use `hq core handoff post` as the retry here. It is the retry for the newer `hq core handoff run` flow, whose finalize has already committed the thread when it exits 5. Here nothing is committed and `handoff.json` still points at the previous handoff. The post command also copies without running the copy hook, and older hq-cli versions do not have it (it needs 5.345.263 or later).
+
 ### 4. Launch handoff-post.sh detached (mechanical cleanup only)
+
+Run this only after Step 3 exited 0 (on exit 5, only after the one rerun in "Exit 5" exited 0).
 
 ```bash
 bash core/scripts/hq-detach.sh --handoff --pidfile /tmp/handoff-post.pid --logfile /tmp/handoff-post.log -- \
@@ -306,6 +363,10 @@ When trusted context is absent (for example, a routed natural-language or progra
 - Deficiencies with `kind: "local-setup"`: list them under a `Your setup` heading, one line each with the plain summary and, when `proposed_fix` is a command, the exact command to run.
 - Deficiencies with `kind: "repo"`: route each to `/learn` with repo scope (`"scope": "repo:{repo}"`) through the same Step 4.5 follow-up as learnings; do not list them in chat.
 - Deficiencies with `kind: "hq-core"`: add one plain line with `{autofile_result}` from Step 4.5, showing the filed feedback id or the reason nothing was filed (for example `Reported 2 HQ problems to the HQ team (feedback fb_123).` or `HQ problems noted, not reported: auto-filing is off.`). When there are zero hq-core items, still add one plain line that nothing was filed (for example `No HQ problems to report.`). On the builder route, add one more plain line with `{builder_pr_result}`: the PR link (for example `Drafted fixes for review: <url>`) or the reason no PR was opened.
+- The Step 3 binding check bound the session: add one plain sentence saying which company the session was bound to.
+- The copy check did not find the company copy, or the binding check said the thread would not be copied: replace "All saved" with one plain sentence that the handoff is saved but not copied to `{co}`, and why.
+- Exit 5 and the rerun succeeded: add one plain sentence that an earlier, unsaved copy of this handoff was left in `workspace/threads/`.
+- Exit 5 and no successful rerun: do not say "All saved". Say in one plain sentence that the handoff did not finish (the thread file is written but not committed and not copied to `{co}`) and why.
 - Step 1 printed `SKIPPED-COMPANY-KNOWLEDGE:`: add one plain sentence that no company was bound, so company knowledge was not saved by this handoff.
 - `git_bg_errors` non-empty: add one plain sentence that one knowledge folder did not save, and they can ask you to retry. No raw git dump.
 
@@ -357,7 +418,7 @@ If recovery is still needed in operator mode, put the same `WARN: Follow-up reco
 
 Run this last, after the Step 6 report is written in full. Archiving ends the conversation at once, so nothing may come after it. When `/handoff-all` asked for an `HQ-RESUME:` line, write that line before this step.
 
-Skip the step silently when `handoff-finalize.sh` failed, or when the `archive_session` tool (`mcp__ccd_session_mgmt__archive_session`) is not available, as in the terminal CLI, Codex, and Grok. Otherwise decide once.
+Skip the step silently when `handoff-finalize.sh` failed (an exit 5 counts as failed unless the one rerun in "Exit 5" exited 0), when the company copy check did not find `companies/{co}/workspace/sessions/{thread_id}.json` after `--company "{co}"` was passed, or when the `archive_session` tool (`mcp__ccd_session_mgmt__archive_session`) is not available, as in the terminal CLI, Codex, and Grok. Otherwise decide once.
 
 Never paste the user's message into a shell command. Create an empty file with `mktemp workspace/threads/.handoff-tmp/archive-args.XXXXXX`, write the user's handoff message (the optional message at the top of this skill) into it with the `Write` tool, exactly as typed, and pass the path as `--args-file`. An empty message is an empty file. Then run:
 
