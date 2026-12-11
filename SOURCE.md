@@ -40,6 +40,29 @@ the skills as a contributed item.
 
 ## Changes after the copy
 
+- **2026-12-11 — `/handoff` moved to `hq core handoff run`:** replaced
+  `skills/handoff/SKILL.md` with hq-core-staging
+  `.claude/skills/handoff/SKILL.md` at `91eee08a0` (branch
+  `desk/fb-8b1305d8-handoff-skill-bind-retry`: session company bind check
+  before `--company`, and the exit-5 `hq core handoff post` retry with the
+  company copy check). The old text called `handoff-finalize.sh`,
+  `handoff-knowledge-commit.sh`, `handoff-open-steps.sh`, `handoff-post.sh`,
+  `handoff-autofile.sh`, `handoff-builder-route.sh`,
+  `handoff-archive-decision.sh` and
+  `.claude/hooks/command-report-details-flag.cjs`; hq-core-staging
+  `04106cc1b` (US-029) deleted them, and public hq-core 16.0.53 and later do
+  not ship them, so the old `/handoff` failed at Step 1 on those cores. One
+  pack-only addition: Step 0 says this copy needs hq-core 17.0.0 or newer.
+  `agents/openai.yaml` was already identical. Raised the `hq-cli` floor
+  (`requires.hqCli`, `engines["hq-cli"]`) from `>=5.345.210` to
+  `>=5.345.263`, the first `hq-cli` release with `hq core handoff run` and
+  `hq core handoff post` (hq-core-staging `COMMAND_FLOORS`). Raised the
+  `hq-core` floor (`requires.hqCore`, `engines["hq-core"]`) from `>=16.0.48`
+  to `>=17.0.0`, the first public hq-core release that ships
+  `core/scripts/hq-cli-floor-check.sh` (Step 0) and
+  `core/policies/hq-cross-company-warn-and-confirm.md` (the bind rules).
+  `commands.json` regenerated. `scripts/verify-source.sh` leaves this file
+  unmodified and reports it as a diff against `04e2312b`.
 - **2026-11-24 — Rename `hq lanes` to `hq runners` (hq-core-rust US-035):**
   replaced literal `hq lanes` with `hq runners` in every regular file under
   `skills/` that contains it, keeping original bytes elsewhere and original
@@ -83,10 +106,10 @@ node -e 'const fs=require("node:fs"),p=require("node:path");function w(d){for(co
 diff -r "$tmp/.claude/skills" skills && echo "no difference"
 ```
 
-Expected result today: both the script and the hand recipe report exactly two
+Expected result today: both the script and the hand recipe report exactly three
 differing files, `hq-cost/SKILL.md` and `hq-integrations/SKILL.md` (the
-2026-11-15 change above), and the script exits 1. Any other difference is
-unrecorded drift.
+2026-11-15 change above) and `handoff/SKILL.md` (the 2026-12-11 change
+above), and the script exits 1. Any other difference is unrecorded drift.
 
 ## Known gap in `npm pack`
 

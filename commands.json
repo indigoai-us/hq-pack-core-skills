@@ -1040,7 +1040,7 @@
       "skillUid": null,
       "group": "session state",
       "source": "skills/handoff/SKILL.md",
-      "hash": "sha256:d335f1aa5a60965f0fe45b13b5db8c067bd3b43245de850a1f2d8b7649797251",
+      "hash": "sha256:9e2ad94598c6b780bef39dc5d6f030b09bc324758b3a6fd7b12098371c486f3b",
       "duplicates": {
         "exact": [],
         "drifted": [],
