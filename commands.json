@@ -1201,7 +1201,7 @@
       "skillUid": null,
       "group": "other",
       "source": "skills/hq-cost/SKILL.md",
-      "hash": "sha256:cd3837bebed7f75c567d54be0cdda79d134afa8c0165ec24ba0e14a45d1d0ab1",
+      "hash": "sha256:12d1789e8c52f5c8a25d93532b4fa8dd4abcace80ecd519af43e71703526744e",
       "duplicates": {
         "exact": [],
         "drifted": [],

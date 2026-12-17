@@ -24,16 +24,18 @@ HQ bills cloud use with **Prepaid Rollover Credits**. Only hq-cli 5.345.364
 or later reads the credits account; an older CLI reads a retired usage
 statement and prices it with retired meter rates (a per-sync fee, per-GB
 storage, per-secret and per-vault fees, a monthly allowance). Those numbers
-are wrong for a credits account and can be several times too high.
+are wrong for a credits account and can be several times too high. The cost
+drivers and fixes this skill shows (`drivers[]`, `fixes[]`, including cloud
+machines) arrived later, in hq-cli 5.345.382, so that is the floor.
 
 ```bash
 hq --version
 ```
 
-If the version is below 5.345.364, do not run Step 1 and do not show any
+If the version is below 5.345.382, do not run Step 1 and do not show any
 dollar figure. Tell the user the CLI is out of date, ask them to update it
 (`hq daemon service self-update`, or update the HQ app, which brings the CLI
-with it), and start again once `hq --version` shows 5.345.364 or later.
+with it), and start again once `hq --version` shows 5.345.382 or later.
 
 ## Two kinds of report
 
@@ -301,8 +303,9 @@ Then offer the next driver, or stop.
 
 - hq-cli 5.345.364 and later read `GET /v1/billing/prepaid/summary` first and
   return `kind: "prepaid"` for every credits account, so a credits account
-  never reaches the legacy readings below. Older CLIs skip that read, which is
-  why Step 0 stops them.
+  never reaches the legacy readings below. 5.345.382 and later also return
+  `drivers[]` and `fixes[]`. Older CLIs miss one or both, which is why Step 0
+  stops them.
 - Legacy accounts: `hq billing usage` (hq-cli 5.345.144 or later) reads rates from
   `GET /v1/pricing`, storage and secrets from `GET /v1/billing/usage-limits`,
   and the live cloud version listing. Call-count meters (syncs, gateway calls,
