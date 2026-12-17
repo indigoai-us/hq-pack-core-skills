@@ -1193,7 +1193,7 @@
     },
     {
       "name": "hq-cost",
-      "description": "Show HQ usage, projected bill and allowance left; preview fixes to cut it.",
+      "description": "Show HQ cloud cost (Prepaid Rollover Credits balance, burn and runway, or a legacy bill); preview fixes to cut it.",
       "scope": "core",
       "tags": [],
       "searchTerms": [],
@@ -1201,7 +1201,7 @@
       "skillUid": null,
       "group": "other",
       "source": "skills/hq-cost/SKILL.md",
-      "hash": "sha256:4dfde1ea716fc75b60b5b823567fa4b340062368bd428360714d751334b77ca7",
+      "hash": "sha256:cd3837bebed7f75c567d54be0cdda79d134afa8c0165ec24ba0e14a45d1d0ab1",
       "duplicates": {
         "exact": [],
         "drifted": [],
