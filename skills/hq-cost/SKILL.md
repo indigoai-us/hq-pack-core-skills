@@ -1,6 +1,6 @@
 ---
 name: hq-cost
-description: Show HQ cloud cost (Prepaid Rollover Credits balance, burn and runway, or a legacy bill); preview fixes to cut it.
+description: Show HQ cloud cost (Prepaid Credits balance, burn and runway, or a legacy bill); preview fixes to cut it.
 allowed-tools: Bash(hq:*), Bash(jq:*), Bash(du:*), Bash(test:*), Read, Grep, Edit
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
 metadata:
@@ -20,7 +20,7 @@ them through as the scope flag in the commands below (`<scope>`).
 
 ## Step 0 — Check the CLI is new enough
 
-HQ bills cloud use with **Prepaid Rollover Credits**. Only hq-cli 5.345.364
+HQ bills cloud use with **Prepaid Credits**. Only hq-cli 5.345.364
 or later reads the credits account; an older CLI reads a retired usage
 statement and prices it with retired meter rates (a per-sync fee, per-GB
 storage, per-secret and per-vault fees, a monthly allowance). Those numbers
@@ -41,7 +41,7 @@ with it), and start again once `hq --version` shows 5.345.382 or later.
 
 Step 1 returns one of two JSON shapes. Check `kind` first:
 
-- `kind` is `"prepaid"`: the account is on Prepaid Rollover Credits. Follow
+- `kind` is `"prepaid"`: the account is on Prepaid Credits. Follow
   **Prepaid credits** below and skip the legacy sections (the price card,
   Step 2 and the legacy fixes). This is every new account and most existing
   ones.
@@ -61,6 +61,9 @@ nothing from rates.
   has gone past zero). `summary.cloudState` is `active` or
   `paused_zero_credits`; when paused, `summary.pauseReason` says why and
   `summary.banner.message` has the plain wording to show.
+- Expiry: starting December 28, 2026, every credit, from a credit pack, a
+  starter grant or any other grant, expires 30 days after it was bought or
+  granted, and HQ uses the credits that expire soonest first.
 - Pace and runway: `summary.avgDailyBurnCredits` per day and
   `summary.estimatedDaysRemaining` days left (`null` means no burn yet, so no
   runway estimate). When `summary.burnPaceSource` is `today_hourly`, say the
@@ -78,9 +81,9 @@ nothing from rates.
   clear yes. A `url` is for the user to open (for example billing, auto-reload
   or stopping a machine in the app).
 - Who sees what: `summary.viewerRole` is `owner`, `admin` or `member`. Only
-  owners and admins buy packs or change billing (`summary.canManageBilling`);
+  owners and admins buy credit packs or change billing (`summary.canManageBilling`);
   a member gets the numbers and is told to ask an owner for billing changes.
-- Buying credits: packs and auto-reload are set up in the app
+- Buying credits: credit packs and auto-reload are set up in the app
   (`summary.deepLinks.billingUrl`). This skill never buys a pack or turns on
   auto-reload.
 
