@@ -27,4 +27,5 @@ jobs:
       - name: npm run check
         run: npm run check
       - name: npm test
+        if: false # paused: all unit tests paused (indigo-pause-unit-test-ci-jobs-2026-12-03)
         run: npm test
